@@ -13,6 +13,7 @@ import pico2d as p2d
 from battle import Battle, TurnEntry
 from cards import SkillCard
 from relics import MAX_RELICS, RELIC_BY_ID
+from unit_sprites import UnitSpritePose, load_unit_sprites
 from units import Combatant, Enemy, PlayerCharacter
 
 
@@ -171,19 +172,22 @@ class BattleScreen:
         }
         self.textures: dict[tuple[str, tuple[int, int, int], tuple[int, bool, int]], p2d.Image] = {}
         self.portraits: dict[str, p2d.Image] = {}
+        self.defeat_sprites: dict[str, p2d.Image] = {}
+        self.unit_poses: dict[str, UnitSpritePose] = {}
+        self.pose_encounter: list[Enemy] | None = None
         self.enemy_sprites: dict[str, EnemySprite] = {}
         for rank, max_width, max_height, multiplier in (
             ("normal", 204, 146, 1), ("elite", 224, 190, 2), ("boss", 246, 218, 2),
         ):
             for path in (asset_root / "images" / "enemies" / rank).glob("*.png"):
-                sprite = p2d.load_image(str(path))
+                sprite, self.defeat_sprites[path.stem] = load_unit_sprites(path)
                 scale = min(max_width / sprite.w, max_height / sprite.h)
                 self.enemy_sprites[path.stem] = EnemySprite(
                     sprite, round(sprite.w * scale) * multiplier, round(sprite.h * scale) * multiplier, multiplier,
                 )
         for character_id in "ABCD":
             path = asset_root / "images" / "characters_5x" / f"{character_id}.png"
-            self.portraits[character_id] = p2d.load_image(str(path))
+            self.portraits[character_id], self.defeat_sprites[character_id] = load_unit_sprites(path)
         effect_files = {
             "A": "A_precision.png",
             "B": "B_twin_slash.png",
@@ -345,6 +349,9 @@ class BattleScreen:
         self.rect(x, y, w, h, border, filled=False)
 
     def draw(self, battle: Battle, now: float, floor_number: int = 1) -> None:
+        if self.pose_encounter is not battle.enemies:
+            self.pose_encounter = battle.enemies
+            self.unit_poses.clear()
         self._sync_focus(battle)
         self._advance_turn_focus(battle, now)
         self._sync_selected_card_motion(battle, now)
@@ -718,7 +725,7 @@ class BattleScreen:
             hero_x, hero_y = self.party_display_positions[hero.unit_id]
             self._draw_hero(hero, hero_x, hero_y, battle, now)
         for enemy in battle.enemies:
-            self._draw_enemy(enemy, battle)
+            self._draw_enemy(enemy, battle, now)
         if battle.active:
             active_hero = next(
                 (hero for hero in battle.party if hero.unit_id == battle.active.unit_id),
@@ -765,6 +772,21 @@ class BattleScreen:
             visual_scale = CARD_TARGET_SCALE
         self._draw_skill_card_face(hero, card, center_x, center_y, visual_scale)
 
+    def _draw_unit_body(
+        self, unit: Combatant, sprite: p2d.Image, x: int, y: int, width: int, height: int,
+        now: float, *, hidden: bool = False,
+    ) -> bool:
+        if not unit.alive:
+            pose = self.unit_poses.get(unit.unit_id)
+            return pose is not None and pose.draw_defeat(self.defeat_sprites[unit.unit_id], now)
+
+        scale = min(SCALE_X, SCALE_Y)
+        pose = UnitSpritePose(round(x * SCALE_X), round(y * SCALE_Y), round(width * scale), round(height * scale))
+        self.unit_poses[unit.unit_id] = pose
+        if not hidden:
+            sprite.draw(pose.x, pose.y, pose.width, pose.height)
+        return True
+
     def _draw_hero(
         self, hero: PlayerCharacter, x: int, y: int, battle: Battle, now: float
     ) -> None:
@@ -776,15 +798,11 @@ class BattleScreen:
         self.circle(display_x, display_y, radius, glow, filled=True)
         if hero.alive:
             self.circle(display_x, display_y, radius, border, filled=False)
-            if not self._is_attack_sprite_playing(battle, hero, now):
-                self.image(
-                    self.portraits[hero.unit_id],
-                    display_x,
-                    display_y,
-                    round(110 * visual_scale),
-                    round(165 * visual_scale),
-                )
-        else:
+        if not self._draw_unit_body(
+            hero, self.portraits[hero.unit_id], display_x, display_y,
+            round(110 * visual_scale), round(165 * visual_scale), now,
+            hidden=self._is_attack_sprite_playing(battle, hero, now),
+        ):
             self.circle(display_x, display_y, 40, (70, 75, 86), filled=True)
             self.text(display_x, display_y, "DOWN", 14, MUTED, centered=True)
         if not active:
@@ -906,7 +924,7 @@ class BattleScreen:
         arrow_center_x = round(display_x + 55 * visual_scale + 96)
         self.image_flipped_horizontally(self.target_arrow, arrow_center_x, display_y, 120, 108)
 
-    def _draw_enemy(self, enemy: Enemy, battle: Battle) -> None:
+    def _draw_enemy(self, enemy: Enemy, battle: Battle, now: float) -> None:
         x, y = self._enemy_position(battle, enemy)
         sprite = self.enemy_sprites[enemy.unit_id]
         scale = sprite.size_multiplier
@@ -917,13 +935,13 @@ class BattleScreen:
             and battle.phase in ("attack_timing", "hold_wait", "hold_timing", "multi_hit_pause", "result")
         )
         target = target or (enemy is battle.incoming_source and battle.phase == "enemy_skill_reveal")
-        if not enemy.alive:
+        if enemy.alive and target:
+            self.circle(x, y, 65 * scale, GOLD)
+        if not self._draw_unit_body(
+            enemy, sprite.image, x, foot_y + sprite.height // 2, sprite.width, sprite.height, now,
+        ):
             self.circle(x, y, 40, (72, 68, 81), filled=True)
             self.text(x, y, "DOWN", 14, MUTED, centered=True)
-        else:
-            if target:
-                self.circle(x, y, 65 * scale, GOLD)
-            self.image(sprite.image, x, foot_y + sprite.height // 2, sprite.width, sprite.height)
         self.text(x, foot_y - 20 * scale, enemy.name, 18 * scale, GOLD if target and enemy.alive else TEXT, centered=True)
         bar_offset = 45 if scale > 1 else 41
         self._bar(x - 66 * scale, foot_y - bar_offset * scale, 132 * scale, 9 * scale, enemy.hp / enemy.max_hp, CORAL)
@@ -985,7 +1003,7 @@ class BattleScreen:
 
         source = next((hero for hero in battle.party if hero.unit_id == effect.source_id), None)
         target = next((enemy for enemy in battle.enemies if enemy.unit_id == effect.target_id), None)
-        if not source or not target:
+        if not source or not source.alive or not target:
             return
 
         progress = elapsed / ATTACK_SPRITE_DURATION
