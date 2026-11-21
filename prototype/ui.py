@@ -31,6 +31,7 @@ CARD_POSITIONS = tuple(
 REST_RECT = (625 + HAND_OFFSET_X, 10, 625 + HAND_OFFSET_X + CARD_W, 10 + CARD_H)
 ENEMY_POSITIONS = ((1270, 585), (1270, 335))
 ENEMY_FOOT_OFFSET = 72
+ELITE_BOSS_Y_OFFSET = 24
 PARTY_POSITIONS = ((230, 690), (230, 510), (230, 330), (230, 150))
 TURN_FOCUS_CENTER = (410, DESIGN_HEIGHT // 2)
 TURN_FOCUS_SCALE = 2.0
@@ -1440,7 +1441,7 @@ class BattleScreen:
         if sprite.size_multiplier > 1:
             _, bottom, right, top = BATTLEFIELD
             x = min(x, right - 16 - self._enemy_half_width(enemy))
-            y = (bottom + top) // 2
+            y = (bottom + top) // 2 + ELITE_BOSS_Y_OFFSET
         return x, y
 
     def _nearest_enemy(self, battle: Battle, x: int, y: int) -> Enemy | None:
