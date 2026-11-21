@@ -7,7 +7,6 @@ import time
 from dataclasses import dataclass, replace
 
 from cards import SkillCard
-from status_effects import StatusCollection
 from units import Combatant, Enemy, PlayerCharacter, create_enemies, create_party
 
 
@@ -15,8 +14,11 @@ from units import Combatant, Enemy, PlayerCharacter, create_enemies, create_part
 class TurnEntry:
     actor: Combatant
     die: int
+    speed: int
     action_number: int = 1
     actions_this_round: int = 1
+    previous_index: int | None = None
+    previous_speed: int | None = None
 
 
 @dataclass(frozen=True)
@@ -81,9 +83,7 @@ class Battle:
                 hero.discard.clear()
                 hero.draw(3)
                 hero.alive = hero.hp > 0
-                hero.statuses = StatusCollection()
-                hero.rested = False
-                hero.perfect_stacks = 0
+                hero.clear_battle_effects()
         self.enemies = create_enemies(encounter_id)
         self.round = 1
         self.order: list[TurnEntry] = []
@@ -109,6 +109,7 @@ class Battle:
         self.attack_timing_speed_scale = 1.0
         self.next_attack_timing_speed_scale: dict[str, float] = {}
         self.next_speed_adjustments: dict[str, int] = {}
+        self.round_speed_adjustments: dict[str, int] = {}
         self.guard_reduction_by_id: dict[str, tuple[int, float]] = {}
         self.multi_hit_next_at = 0.0
         self.result_quality = "GOOD"
@@ -160,9 +161,10 @@ class Battle:
         if not self.order or self.order_index >= len(self.order):
             self.pending_extra_actions.append(hero)
         else:
+            original = next(entry for entry in self.order if entry.actor is hero)
             self.order.insert(
                 self.order_index + 1,
-                TurnEntry(hero, self.roll_by_id.get(hero.unit_id, 1)),
+                TurnEntry(hero, original.die, original.speed),
             )
         self._note(f"{hero.name} · 유물 효과로 추가 행동을 얻었습니다.")
 
@@ -203,15 +205,36 @@ class Battle:
         self.round_intro_until = time.monotonic() + self.ROUND_INTRO_DURATION
         self._note(f"{self.round}턴 시작 · 속도 순서가 정해졌습니다.")
 
+    def _next_speed_bonus(self, unit: Combatant) -> int:
+        compass = round(unit.speed * 0.1) if unit.unit_id in self.pending_speed_bonus_ids else 0
+        return self.next_speed_adjustments.get(unit.unit_id, 0) + compass
+
+    def effective_speed(self, unit: Combatant, *, next_round: bool = False) -> int:
+        bonus = self._next_speed_bonus(unit) if next_round else self.round_speed_adjustments.get(unit.unit_id, 0)
+        return max(1, unit.effective_speed(next_round=next_round) + bonus)
+
+    def effective_attack(self, unit: Combatant) -> float:
+        weak_scale = unit.weak_attack_scale()
+        using_card = unit is self.active and self.selected_card is not None and self.phase in (
+            "player", "attack_timing", "hold_wait", "hold_timing", "multi_hit_pause",
+        )
+        if using_card and self.phase != "player" and self.attack_hit_index > 0:
+            weak_scale = self.attack_weak_scale
+        stack_scale = 1.0
+        if isinstance(unit, PlayerCharacter) and unit.unit_id == "D":
+            stack_rate = 0.18 if using_card and self.selected_card.effect_key == "karmina_karma" else 0.12
+            stack_scale += unit.perfect_stacks * stack_rate
+        return unit.attack * weak_scale * stack_scale
+
     def _build_order(self) -> None:
+        old_slots: dict[str, list[tuple[int, int]]] = {}
+        for index, entry in enumerate(self.order):
+            old_slots.setdefault(entry.actor.unit_id, []).append((index, entry.speed))
         actors = [unit for unit in (*self.party, *self.enemies) if unit.alive]
         self.roll_by_id = {unit.unit_id: self.rng.randint(1, 6) for unit in actors}
-        def order_speed(unit: Combatant) -> int:
-            bonus = round(unit.speed * 0.1) if unit.unit_id in self.pending_speed_bonus_ids else 0
-            return unit.effective_speed() + bonus + self.next_speed_adjustments.get(unit.unit_id, 0)
-
-        actors.sort(key=lambda unit: (-order_speed(unit), -self.roll_by_id[unit.unit_id]))
-        self.order = [TurnEntry(unit, self.roll_by_id[unit.unit_id]) for unit in actors]
+        self.round_speed_adjustments = {unit.unit_id: self._next_speed_bonus(unit) for unit in actors}
+        self.order = [TurnEntry(unit, self.roll_by_id[unit.unit_id], self.effective_speed(unit)) for unit in actors]
+        self.order.sort(key=lambda entry: (-entry.speed, -entry.die))
         if self.round == 1:
             self.first_allied_actor_id = next(
                 (entry.actor.unit_id for entry in self.order if isinstance(entry.actor, PlayerCharacter)),
@@ -227,14 +250,14 @@ class Battle:
                     boss_entry.actions_this_round = 2
                     self.order.insert(
                         boss_index + 1,
-                        TurnEntry(boss_entry.actor, boss_entry.die, 2, 2),
+                        replace(boss_entry, action_number=2),
                     )
             if "fortune_coin" in self.relic_ids and not self.fortune_coin_used and self.party:
-                favored = self.rng.choice(self.party)
+                favored = self.rng.choice(self.living_party)
                 favored_index = next(
                     index for index, entry in enumerate(self.order) if entry.actor is favored
                 )
-                self.order.insert(favored_index + 1, TurnEntry(favored, self.roll_by_id[favored.unit_id]))
+                self.order.insert(favored_index + 1, replace(self.order[favored_index]))
                 self.fortune_coin_used = True
         for hero in self.pending_extra_actions:
             hero_index = next(
@@ -242,7 +265,11 @@ class Battle:
                 None,
             )
             if hero_index is not None:
-                self.order.insert(hero_index + 1, TurnEntry(hero, self.roll_by_id[hero.unit_id]))
+                self.order.insert(hero_index + 1, replace(self.order[hero_index]))
+        for entry in self.order:
+            slots = old_slots.get(entry.actor.unit_id)
+            if slots:
+                entry.previous_index, entry.previous_speed = slots.pop(0)
         self.pending_extra_actions.clear()
         self.pending_speed_bonus_ids.clear()
         self.next_speed_adjustments.clear()
@@ -251,15 +278,19 @@ class Battle:
     def _check_battle_end(self) -> bool:
         if not self.living_enemies:
             self.phase = "victory"
-            self.active = None
             self._note("전투 승리 · 전투 화면 범위가 종료되었습니다.")
-            return True
-        if not self.living_party:
+        elif not self.living_party:
             self.phase = "defeat"
-            self.active = None
             self._note("파티 전원이 전투 불능입니다.")
-            return True
-        return False
+        else:
+            return False
+        self.active = None
+        self.round_speed_adjustments.clear()
+        self.next_speed_adjustments.clear()
+        self.pending_speed_bonus_ids.clear()
+        for hero in self.party:
+            hero.clear_battle_effects()
+        return True
 
     def _prepare_actor(self) -> None:
         if self._check_battle_end():
@@ -463,9 +494,10 @@ class Battle:
         hero, card, target = self.active, self.selected_card, self.attack_target
         if not hero or not card or not target:
             return
+        attack = self.effective_attack(hero)
         if self.attack_hit_index == 0:
-            weak = hero.statuses.consume("weak")
-            self.attack_weak_scale = max(0.45, 1 - weak.amount) if weak else 1.0
+            self.attack_weak_scale = hero.weak_attack_scale()
+            hero.statuses.consume("weak")
             if (
                 hero.unit_id == self.first_allied_actor_id
                 and not self.first_ally_attack_used
@@ -478,8 +510,6 @@ class Battle:
             "GOOD": self.GOOD_MULTIPLIER,
             "PERFECT": self.PERFECT_MULTIPLIER,
         }[quality]
-        stack_rate = 0.12 * (1.5 if card.effect_key == "karmina_karma" else 1.0)
-        stack_scale = 1 + hero.perfect_stacks * stack_rate if hero.unit_id == "D" else 1.0
         relic_bonus_pct = self.attack_base_bonus_pct
         if quality == "PERFECT" and self._has_relic("precision_clock"):
             relic_bonus_pct += 0.10
@@ -488,12 +518,10 @@ class Battle:
         if target.hp <= target.max_hp * 0.5 and self._has_relic("hunter_insignia"):
             relic_bonus_pct += 0.10
         damage = (
-            hero.attack
+            attack
             * card.power
             * multiplier
             * (1 + relic_bonus_pct + self.attack_internal_bonus)
-            * self.attack_weak_scale
-            * stack_scale
         )
         target_was_alive = target.alive
         dealt = target.receive_hit(damage)
@@ -593,18 +621,18 @@ class Battle:
         if quality in ("GOOD", "PERFECT"):
             effect_key = "avoid" if quality == "PERFECT" and target.unit_id == "B" else "guard"
             self.defense_effect = DefenseEffectState(target.unit_id, effect_key, time.monotonic())
-        weak = source.statuses.consume("weak")
-        weak_scale = max(0.45, 1 - weak.amount) if weak else 1.0
+        attack = self.effective_attack(source)
+        source.statuses.consume("weak")
         guard = self.guard_reduction_by_id.get(target.unit_id)
         guard_scale = 1 - guard[1] if guard and guard[0] == self.round else 1.0
         if quality == "MISS":
-            damage = self._receive_hit(target, source.attack * skill.power * weak_scale * guard_scale)
+            damage = self._receive_hit(target, attack * skill.power * guard_scale)
             self._note(f"방어 실패 · {target.name}이 {damage} 피해를 받았습니다.")
         elif quality == "PERFECT" and target.unit_id == "B":
             damage = 0
             self._note("B · PERFECT 회피로 피해를 받지 않았습니다.")
         else:
-            damage = self._receive_hit(target, source.attack * skill.power * weak_scale * guard_scale * 0.5)
+            damage = self._receive_hit(target, attack * skill.power * guard_scale * 0.5)
             self._note(f"방어 성공 · {target.name}이 피해를 절반으로 줄였습니다.")
         if guard_scale < 1 and damage:
             self._note(f"수호의 타종 · {target.name}이 추가 피해 감소 효과를 받았습니다.")

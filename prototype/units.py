@@ -35,9 +35,15 @@ class Combatant:
     rested: bool = False
     alive: bool = True
 
-    def effective_speed(self) -> int:
+    def effective_speed(self, *, next_round: bool = False) -> int:
         slow = self.statuses.get("slow")
-        return max(1, self.speed - int(slow.amount)) if slow else self.speed
+        if slow and (not next_round or slow.turns > 1):
+            return max(1, self.speed - int(slow.amount))
+        return self.speed
+
+    def weak_attack_scale(self) -> float:
+        weak = self.statuses.get("weak")
+        return max(0.45, 1 - weak.amount) if weak else 1.0
 
     def receive_hit(self, damage: float) -> int:
         vulnerable = self.statuses.consume("vulnerable")
@@ -71,6 +77,11 @@ class PlayerCharacter(Combatant):
         self.base_max_hp = self.base_max_hp or self.max_hp
         self.base_attack = self.base_attack or self.attack
         self.base_speed = self.base_speed or self.speed
+
+    def clear_battle_effects(self) -> None:
+        self.statuses = StatusCollection()
+        self.rested = False
+        self.perfect_stacks = 0
 
     def level_up(self, stat: str, roll: int) -> None:
         old_max_hp = self.max_hp

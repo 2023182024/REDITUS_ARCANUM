@@ -13,7 +13,7 @@ import pico2d as p2d
 from battle import Battle, TurnEntry
 from cards import SkillCard
 from relics import MAX_RELICS, RELIC_BY_ID
-from units import Enemy, PlayerCharacter
+from units import Combatant, Enemy, PlayerCharacter
 
 
 DESIGN_WIDTH, DESIGN_HEIGHT = 1440, 960
@@ -57,6 +57,7 @@ BATTLEFIELD = (ORDER_BOX[0], 0, ORDER_BOX[2], ORDER_BOX[1] - 11)
 ORDER_LIST_LEFT, ORDER_LIST_RIGHT = 248, ORDER_BOX[2] - 14
 ORDER_ITEM_WIDTH, ORDER_ITEM_GAP = 164, 19
 ORDER_ITEM_STEP = ORDER_ITEM_WIDTH + ORDER_ITEM_GAP
+ORDER_SLIDE_DURATION = 0.65
 
 INK = (13, 17, 28)
 PANEL = (25, 31, 47)
@@ -351,7 +352,7 @@ class BattleScreen:
         p2d.clear_canvas()
         background = self.floor2_battle_background if floor_number >= 2 else self.battle_background
         background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
-        self._draw_order(battle)
+        self._draw_order(battle, now)
         self._draw_battlefield(battle, now, floor_number)
         self._draw_relic_list(battle)
         self._draw_action_cards(battle, now)
@@ -633,7 +634,7 @@ class BattleScreen:
         self.order_scroll_x = min(maximum, self.order_scroll_x)
         return maximum
 
-    def _draw_order(self, battle: Battle) -> None:
+    def _draw_order(self, battle: Battle, now: float) -> None:
         left, bottom, right, top = ORDER_BOX
         maximum = self._sync_order_scroll(battle)
         middle = (bottom + top) // 2
@@ -652,15 +653,26 @@ class BattleScreen:
             round(top * SCALE_Y) - round(bottom * SCALE_Y),
         )
         renderer = p2d.pico2d.renderer
+        intro = battle.phase == "round_intro"
+        slide = 1.0
+        if intro:
+            elapsed = now - (battle.round_intro_until - battle.ROUND_INTRO_DURATION)
+            progress = min(1.0, max(0.0, (elapsed - 0.10) / ORDER_SLIDE_DURATION))
+            slide = progress * progress * (3 - 2 * progress)
         p2d.SDL_RenderSetClipRect(renderer, clip)
         try:
             for index, entry in enumerate(battle.order):
-                x = ORDER_LIST_LEFT + index * ORDER_ITEM_STEP - self.order_scroll_x
-                if x >= ORDER_LIST_RIGHT:
-                    break
-                if x + ORDER_ITEM_WIDTH > ORDER_LIST_LEFT:
+                slot = index
+                y = middle - 22
+                if slide < 1 and entry.previous_index is not None:
+                    distance = entry.previous_index - index
+                    slot += distance * (1 - slide)
+                    if distance:
+                        y += round((8 if distance > 0 else -8) * 4 * slide * (1 - slide))
+                x = ORDER_LIST_LEFT + round(slot * ORDER_ITEM_STEP) - self.order_scroll_x
+                if x < ORDER_LIST_RIGHT and x + ORDER_ITEM_WIDTH > ORDER_LIST_LEFT:
                     active = entry is self.order_focus_entry and battle.phase not in ("victory", "defeat")
-                    self._draw_order_entry(entry, x, middle - 22, active)
+                    self._draw_order_entry(entry, x, y, active, intro)
         finally:
             p2d.SDL_RenderSetClipRect(renderer, None)
 
@@ -670,7 +682,7 @@ class BattleScreen:
             self.rect(ORDER_LIST_LEFT, bottom + 6, lane_width, 2, LINE)
             self.rect(thumb_x, bottom + 6, thumb_w, 2, MUTED)
 
-    def _draw_order_entry(self, entry: TurnEntry, x: int, y: int, active: bool) -> None:
+    def _draw_order_entry(self, entry: TurnEntry, x: int, y: int, active: bool, intro: bool) -> None:
         actor = entry.actor
         self.panel(x, y, ORDER_ITEM_WIDTH, 45, (58, 51, 42) if active else PANEL_LIGHT, GOLD if active else LINE)
         if not actor.alive:
@@ -681,8 +693,19 @@ class BattleScreen:
         if entry.actions_this_round > 1:
             label = f"{actor.name.split(' ', 1)[0]} {entry.action_number}/{entry.actions_this_round}"
         self.text(x + 11, y + 28, label, 14, actor.accent)
-        self.text(x + 11, y + 9, f"SPD {actor.effective_speed()}", 12, MUTED)
+        speed_text = f"SPD {entry.speed}"
+        speed_color = MUTED
+        if intro and entry.previous_speed is not None and entry.previous_speed != entry.speed:
+            speed_text = f"SPD {entry.previous_speed}→{entry.speed}"
+            speed_color = MINT if entry.speed > entry.previous_speed else CORAL
+        self.text(x + 11, y + 9, speed_text, 12, speed_color)
         self.text(x + 133, y + 22, f"d{entry.die}", 12, GOLD if active else MUTED, centered=True)
+
+    @staticmethod
+    def _speed_label(battle: Battle, unit: Combatant) -> str:
+        current = battle.effective_speed(unit)
+        upcoming = battle.effective_speed(unit, next_round=True)
+        return str(current) if current == upcoming else f"{current}→{upcoming}"
 
     def _draw_battlefield(self, battle: Battle, now: float, floor_number: int = 1) -> None:
         left, bottom, right, field_top = BATTLEFIELD
@@ -779,7 +802,7 @@ class BattleScreen:
             self.text(
                 info_x,
                 display_y - 5,
-                f"ATK {hero.attack} · SPD {hero.effective_speed()}",
+                f"ATK {round(battle.effective_attack(hero))} · SPD {self._speed_label(battle, hero)}",
                 9,
                 MUTED,
                 centered=True,
@@ -860,7 +883,7 @@ class BattleScreen:
         self.text(
             display_x,
             panel_top - 82,
-            f"공격력  {hero.attack}     속도  {hero.effective_speed()}",
+            f"공격력  {round(battle.effective_attack(hero))}     속도  {self._speed_label(battle, hero)}",
             14,
             MUTED,
             centered=True,
@@ -904,7 +927,8 @@ class BattleScreen:
         self.text(x, foot_y - 20 * scale, enemy.name, 18 * scale, GOLD if target and enemy.alive else TEXT, centered=True)
         bar_offset = 45 if scale > 1 else 41
         self._bar(x - 66 * scale, foot_y - bar_offset * scale, 132 * scale, 9 * scale, enemy.hp / enemy.max_hp, CORAL)
-        self.text(x, foot_y - 64 * scale, f"HP {enemy.hp}/{enemy.max_hp} · ATK {enemy.attack} · SPD {enemy.speed}", 11 * scale, MUTED, centered=True)
+        stats = f"HP {enemy.hp}/{enemy.max_hp} · ATK {round(battle.effective_attack(enemy))} · SPD {self._speed_label(battle, enemy)}"
+        self.text(x, foot_y - 64 * scale, stats, 11 * scale, MUTED, centered=True)
         for i, effect in enumerate(enemy.statuses.snapshot()[:2]):
             self._draw_status_chip(x - 61 + i * 91, foot_y - 91 * scale, effect, (110, 57, 68))
 
