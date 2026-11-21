@@ -52,6 +52,7 @@ TIMING_CENTER_X = 800
 TIMING_PANEL_RECT = (534, 455, 532, 190)
 TIMING_GAUGE_X = TIMING_CENTER_X - 200
 ORDER_BOX = (28, 864, 1412, 940)  # left, bottom, right, top
+BATTLEFIELD = (ORDER_BOX[0], 0, ORDER_BOX[2], ORDER_BOX[1] - 11)
 ORDER_LIST_LEFT, ORDER_LIST_RIGHT = 248, ORDER_BOX[2] - 14
 ORDER_ITEM_WIDTH, ORDER_ITEM_GAP = 164, 19
 ORDER_ITEM_STEP = ORDER_ITEM_WIDTH + ORDER_ITEM_GAP
@@ -95,6 +96,23 @@ CARD_ILLUSTRATION_FILES = {
 }
 
 
+@dataclass(frozen=True)
+class EnemySprite:
+    image: p2d.Image
+    width: int
+    height: int
+    size_multiplier: int
+
+    @property
+    def half_width(self) -> int:
+        # Images scale uniformly, while mouse and layout positions use SCALE_X.
+        return round(self.width * min(SCALE_X, SCALE_Y) / (2 * SCALE_X))
+
+    @property
+    def foot_offset(self) -> int:
+        return self.height // 2 if self.size_multiplier > 1 else ENEMY_FOOT_OFFSET
+
+
 @dataclass
 class CardMotion:
     hero_id: str
@@ -133,12 +151,16 @@ class BattleScreen:
         }
         self.textures: dict[tuple[str, tuple[int, int, int], tuple[int, bool, int]], p2d.Image] = {}
         self.portraits: dict[str, p2d.Image] = {}
-        self.enemy_sprites: dict[str, tuple[p2d.Image, int, int]] = {}
-        for rank, max_width, max_height in (("normal", 204, 146), ("elite", 224, 190), ("boss", 246, 218)):
+        self.enemy_sprites: dict[str, EnemySprite] = {}
+        for rank, max_width, max_height, multiplier in (
+            ("normal", 204, 146, 1), ("elite", 224, 190, 2), ("boss", 246, 218, 2),
+        ):
             for path in (asset_root / "images" / "enemies" / rank).glob("*.png"):
                 sprite = p2d.load_image(str(path))
                 scale = min(max_width / sprite.w, max_height / sprite.h)
-                self.enemy_sprites[path.stem] = (sprite, round(sprite.w * scale), round(sprite.h * scale))
+                self.enemy_sprites[path.stem] = EnemySprite(
+                    sprite, round(sprite.w * scale) * multiplier, round(sprite.h * scale) * multiplier, multiplier,
+                )
         for character_id in "ABCD":
             path = asset_root / "images" / "characters_5x" / f"{character_id}.png"
             self.portraits[character_id] = p2d.load_image(str(path))
@@ -634,8 +656,8 @@ class BattleScreen:
         self.text(x + 133, y + 22, f"d{entry.die}", 12, GOLD if active else MUTED, centered=True)
 
     def _draw_battlefield(self, battle: Battle, now: float, floor_number: int = 1) -> None:
-        field_top = ORDER_BOX[1] - 11
-        self.rect(28, 0, 1384, field_top, (54, 66, 86), filled=False)
+        left, bottom, right, field_top = BATTLEFIELD
+        self.rect(left, bottom, right - left, field_top - bottom, (54, 66, 86), filled=False)
         self.text(48, field_top - 20, f"{floor_number}층 · 전투", 16, MUTED)
         self.line(270, 187, 1170, 187, (44, 57, 77))
 
@@ -643,8 +665,8 @@ class BattleScreen:
         for hero in battle.party:
             hero_x, hero_y = self.party_display_positions[hero.unit_id]
             self._draw_hero(hero, hero_x, hero_y, battle, now)
-        for enemy, (enemy_x, enemy_y) in zip(battle.enemies, ENEMY_POSITIONS):
-            self._draw_enemy(enemy, enemy_x, enemy_y, battle)
+        for enemy in battle.enemies:
+            self._draw_enemy(enemy, battle)
         if battle.active:
             active_hero = next(
                 (hero for hero in battle.party if hero.unit_id == battle.active.unit_id),
@@ -674,8 +696,9 @@ class BattleScreen:
         elif battle.phase == "player" and battle.selected_card:
             target = self._focused_enemy(battle)
             if target:
-                _, target_y = self._enemy_position(battle, target)
-                self._draw_target_arrow(1170, target_y)
+                target_x, target_y = self._enemy_position(battle, target)
+                sprite = self.enemy_sprites[target.unit_id]
+                self._draw_target_arrow(target_x - max(100, sprite.half_width + 10), target_y)
 
     def _draw_selected_target_card(self, battle: Battle, now: float) -> None:
         hero = battle.active
@@ -831,7 +854,11 @@ class BattleScreen:
         arrow_center_x = round(display_x + 55 * visual_scale + 96)
         self.image_flipped_horizontally(self.target_arrow, arrow_center_x, display_y, 120, 108)
 
-    def _draw_enemy(self, enemy: Enemy, x: int, y: int, battle: Battle) -> None:
+    def _draw_enemy(self, enemy: Enemy, battle: Battle) -> None:
+        x, y = self._enemy_position(battle, enemy)
+        sprite = self.enemy_sprites[enemy.unit_id]
+        scale = sprite.size_multiplier
+        foot_y = y - sprite.foot_offset
         selected_target = enemy.unit_id == self.target_enemy_id and battle.phase == "player" and battle.selected_card
         target = selected_target or (
             enemy is battle.attack_target
@@ -842,15 +869,15 @@ class BattleScreen:
             self.circle(x, y, 40, (72, 68, 81), filled=True)
             self.text(x, y, "DOWN", 14, MUTED, centered=True)
         else:
-            sprite, width, height = self.enemy_sprites[enemy.unit_id]
             if target:
-                self.circle(x, y, 65, GOLD)
-            self.image(sprite, x, y - ENEMY_FOOT_OFFSET + height // 2, width, height)
-        self.text(x, y - 92, enemy.name, 18, GOLD if target and enemy.alive else TEXT, centered=True)
-        self._bar(x - 66, y - 113, 132, 9, enemy.hp / enemy.max_hp, CORAL)
-        self.text(x, y - 136, f"HP {enemy.hp}/{enemy.max_hp} · ATK {enemy.attack} · SPD {enemy.speed}", 11, MUTED, centered=True)
+                self.circle(x, y, 65 * scale, GOLD)
+            self.image(sprite.image, x, foot_y + sprite.height // 2, sprite.width, sprite.height)
+        self.text(x, foot_y - 20 * scale, enemy.name, 18 * scale, GOLD if target and enemy.alive else TEXT, centered=True)
+        bar_offset = 45 if scale > 1 else 41
+        self._bar(x - 66 * scale, foot_y - bar_offset * scale, 132 * scale, 9 * scale, enemy.hp / enemy.max_hp, CORAL)
+        self.text(x, foot_y - 64 * scale, f"HP {enemy.hp}/{enemy.max_hp} · ATK {enemy.attack} · SPD {enemy.speed}", 11 * scale, MUTED, centered=True)
         for i, effect in enumerate(enemy.statuses.snapshot()[:2]):
-            self._draw_status_chip(x - 61 + i * 91, y - 163, effect, (110, 57, 68))
+            self._draw_status_chip(x - 61 + i * 91, foot_y - 91 * scale, effect, (110, 57, 68))
 
     def _draw_attack_effect(self, battle: Battle, now: float) -> None:
         effect = battle.attack_effect
@@ -960,8 +987,7 @@ class BattleScreen:
             )
             display_x, display_y, _ = self._hero_visual_position(unit, base_x, base_y)
             return display_x, display_y
-        index = battle.enemies.index(unit)
-        return ENEMY_POSITIONS[min(index, len(ENEMY_POSITIONS) - 1)]
+        return self._enemy_position(battle, unit)
 
     def _bar(self, x: int, y: int, w: int, h: int, ratio: float, color: tuple[int, int, int]) -> None:
         self.rect(x, y, w, h, (43, 49, 62))
@@ -1400,10 +1426,22 @@ class BattleScreen:
         last_card_start = self.card_animation_started_at + (card_count - 1) * CARD_ANIMATION_STAGGER
         return current >= last_card_start + CARD_ANIMATION_DURATION
 
-    @staticmethod
-    def _enemy_position(battle: Battle, enemy: Enemy) -> tuple[int, int]:
+    def _enemy_half_width(self, enemy: Enemy) -> int:
+        sprite = self.enemy_sprites[enemy.unit_id]
+        if sprite.size_multiplier == 1:
+            return max(110, sprite.half_width)
+        name = self._text_image(enemy.name, TEXT, 18 * sprite.size_multiplier)
+        return max(sprite.half_width, round(name.w / (2 * SCALE_X)), 66 * sprite.size_multiplier)
+
+    def _enemy_position(self, battle: Battle, enemy: Enemy) -> tuple[int, int]:
         index = battle.enemies.index(enemy)
-        return ENEMY_POSITIONS[min(index, len(ENEMY_POSITIONS) - 1)]
+        x, y = ENEMY_POSITIONS[min(index, len(ENEMY_POSITIONS) - 1)]
+        sprite = self.enemy_sprites[enemy.unit_id]
+        if sprite.size_multiplier > 1:
+            _, bottom, right, top = BATTLEFIELD
+            x = min(x, right - 16 - self._enemy_half_width(enemy))
+            y = (bottom + top) // 2
+        return x, y
 
     def _nearest_enemy(self, battle: Battle, x: int, y: int) -> Enemy | None:
         if not battle.living_enemies:
@@ -1418,9 +1456,11 @@ class BattleScreen:
 
     def _inside_enemy_area(self, battle: Battle, enemy: Enemy, x: int, y: int) -> bool:
         enemy_x, enemy_y = self._enemy_position(battle, enemy)
-        _, _, height = self.enemy_sprites[enemy.unit_id]
-        top = enemy_y + max(85, height - ENEMY_FOOT_OFFSET)
-        return abs(x - enemy_x) <= 110 and enemy_y - 180 <= y <= top
+        sprite = self.enemy_sprites[enemy.unit_id]
+        foot_y = enemy_y - sprite.foot_offset
+        top = max(enemy_y + 85, foot_y + sprite.height)
+        half_width = self._enemy_half_width(enemy)
+        return abs(x - enemy_x) <= half_width and foot_y - 108 * sprite.size_multiplier <= y <= top
 
     def _sync_focus(self, battle: Battle) -> None:
         if battle.phase == "round_intro":
