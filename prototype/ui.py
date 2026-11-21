@@ -55,8 +55,8 @@ TIMING_PANEL_RECT = (534, 455, 532, 190)
 TIMING_GAUGE_X = TIMING_CENTER_X - 200
 ORDER_BOX = (28, 864, 1412, 940)  # left, bottom, right, top
 BATTLEFIELD = (ORDER_BOX[0], 0, ORDER_BOX[2], ORDER_BOX[1] - 11)
-ORDER_LIST_LEFT, ORDER_LIST_RIGHT = 248, ORDER_BOX[2] - 14
-ORDER_ITEM_WIDTH, ORDER_ITEM_GAP = 164, 19
+ORDER_LIST_LEFT, ORDER_LIST_RIGHT = 248, ORDER_BOX[2] - 42
+ORDER_ITEM_WIDTH, ORDER_ITEM_HEIGHT, ORDER_ITEM_GAP = 181, 50, 7
 ORDER_ITEM_STEP = ORDER_ITEM_WIDTH + ORDER_ITEM_GAP
 ORDER_SLIDE_DURATION = 0.65
 
@@ -71,7 +71,13 @@ MINT = (112, 211, 178)
 CORAL = (231, 129, 119)
 BLUE = (116, 172, 226)
 
-# Face rectangles in the original enemy PNG, measured from its top-left corner (x, y, width, height).
+# Face rectangles in the loaded sprite, measured from its top-left (x, y, width, height).
+ALLY_FACE_CROPS = {
+    "A": (72, 2, 70, 52),
+    "B": (82, 8, 72, 54),
+    "C": (71, 5, 76, 56),
+    "D": (68, 9, 75, 55),
+}
 ENEMY_FACE_CROPS = {
     "glass_wraith": (260, 52, 158, 110),
     "ash_hound": (12, 125, 178, 124),
@@ -158,6 +164,9 @@ class BattleScreen:
             str(asset_root / "images" / "backgrounds" / "floor2_battle_background.png")
         )
         self.target_arrow = p2d.load_image(str(asset_root / "images" / "ui" / "target_arrow.png"))
+        order_art = asset_root / "images" / "ui" / "turn_order"
+        self.order_rail = p2d.load_image(str(order_art / "rail.png"))
+        self.order_plate = p2d.load_image(str(order_art / "plate.png"))
         timing_ui_root = asset_root / "images" / "ui" / "timing_judgement"
         self.timing_ui_sprites = {
             "panel": p2d.load_image(str(timing_ui_root / "panel_frame.png")),
@@ -537,6 +546,19 @@ class BattleScreen:
             return [f"강공 · 피해 {percent}%", f"다른 {other_side} 1명"]
         return textwrap.wrap(card.description, width=9)[:2] or [card.description]
 
+    @staticmethod
+    def _draw_face_crop(
+        sprite: p2d.Image, crop: tuple[int, int, int, int],
+        x: float, y: float, max_pixel_width: float, max_pixel_height: float,
+    ) -> None:
+        left, top, width, height = crop
+        scale = min(max_pixel_width / width, max_pixel_height / height)
+        sprite.clip_draw(
+            left, sprite.h - top - height, width, height,
+            round(x * SCALE_X), round(y * SCALE_Y),
+            max(1, round(width * scale)), max(1, round(height * scale)),
+        )
+
     def _draw_card_illustration(
         self,
         character_id: str,
@@ -549,12 +571,10 @@ class BattleScreen:
         visual_bottom = center_y - draw_h / 2
         if card.source_enemy_id in ENEMY_FACE_CROPS:
             sprite = self.enemy_sprites[card.source_enemy_id].image
-            left, top, width, height = ENEMY_FACE_CROPS[card.source_enemy_id]
-            scale = min(draw_w * 0.82 / width, draw_h * 0.38 / height) * min(SCALE_X, SCALE_Y)
-            sprite.clip_draw(
-                left, sprite.h - top - height, width, height,
-                round(center_x * SCALE_X), round((visual_bottom + draw_h * 0.615) * SCALE_Y),
-                max(1, round(width * scale)), max(1, round(height * scale)),
+            scale = min(SCALE_X, SCALE_Y)
+            self._draw_face_crop(
+                sprite, ENEMY_FACE_CROPS[card.source_enemy_id], center_x, visual_bottom + draw_h * 0.615,
+                draw_w * 0.82 * scale, draw_h * 0.38 * scale,
             )
             return
         illustration = self.card_illustrations.get((character_id, card.name))
@@ -645,13 +665,13 @@ class BattleScreen:
         left, bottom, right, top = ORDER_BOX
         maximum = self._sync_order_scroll(battle)
         middle = (bottom + top) // 2
-        self.panel(left, bottom, right - left, top - bottom)
-        self.text(left + 48, middle, f"{battle.round}턴", 24, GOLD, centered=True)
-        self.line(left + 96, bottom + 12, left + 96, top - 12, LINE)
+        self.image_stretched(self.order_rail, left, bottom, right - left, top - bottom)
+        self.text(left + 66, middle, f"{battle.round}턴", 24, GOLD, centered=True)
+        self.line(left + 109, bottom + 18, left + 109, top - 18, (115, 93, 63))
         boss_double = battle.encounter_id == "floor2_boss" and battle.round == 1
-        self.text(184, middle + (10 if boss_double else 0), "행동 순서", 18, TEXT, centered=True)
+        self.text(192, middle + (10 if boss_double else 0), "행동 순서", 18, TEXT, centered=True)
         if boss_double:
-            self.text(184, middle - 14, "보스 2회 행동", 13, CORAL, centered=True)
+            self.text(192, middle - 14, "보스 2회 행동", 13, CORAL, centered=True)
 
         lane_width = ORDER_LIST_RIGHT - ORDER_LIST_LEFT
         clip = p2d.SDL_Rect(
@@ -670,7 +690,7 @@ class BattleScreen:
         try:
             for index, entry in enumerate(battle.order):
                 slot = index
-                y = middle - 22
+                y = middle - ORDER_ITEM_HEIGHT // 2
                 if slide < 1 and entry.previous_index is not None:
                     distance = entry.previous_index - index
                     slot += distance * (1 - slide)
@@ -679,34 +699,70 @@ class BattleScreen:
                 x = ORDER_LIST_LEFT + round(slot * ORDER_ITEM_STEP) - self.order_scroll_x
                 if x < ORDER_LIST_RIGHT and x + ORDER_ITEM_WIDTH > ORDER_LIST_LEFT:
                     active = entry is self.order_focus_entry and battle.phase not in ("victory", "defeat")
-                    self._draw_order_entry(entry, x, y, active, intro)
+                    acted = index < battle.order_index and not intro
+                    self._draw_order_entry(entry, x, y, active, intro, acted)
         finally:
             p2d.SDL_RenderSetClipRect(renderer, None)
 
         if maximum:
             thumb_w = round(lane_width * lane_width / (lane_width + maximum))
             thumb_x = ORDER_LIST_LEFT + round(self.order_scroll_x / maximum * (lane_width - thumb_w))
-            self.rect(ORDER_LIST_LEFT, bottom + 6, lane_width, 2, LINE)
-            self.rect(thumb_x, bottom + 6, thumb_w, 2, MUTED)
+            self.rect(ORDER_LIST_LEFT, bottom + 7, lane_width, 2, LINE)
+            self.rect(thumb_x, bottom + 7, thumb_w, 2, (168, 143, 98))
 
-    def _draw_order_entry(self, entry: TurnEntry, x: int, y: int, active: bool, intro: bool) -> None:
-        actor = entry.actor
-        self.panel(x, y, ORDER_ITEM_WIDTH, 45, (58, 51, 42) if active else PANEL_LIGHT, GOLD if active else LINE)
+    def _draw_order_portrait(self, actor: Combatant, x: int, y: int, acted: bool) -> None:
+        if actor.side == "player":
+            sprite = self.portraits[actor.unit_id]
+            crop = ALLY_FACE_CROPS[actor.unit_id]
+        else:
+            sprite = self.enemy_sprites[actor.unit_id].image
+            crop = ENEMY_FACE_CROPS[actor.unit_id]
         if not actor.alive:
-            self.rect(x + 1, y + 1, ORDER_ITEM_WIDTH - 2, 43, INK)
-            self.text(x + ORDER_ITEM_WIDTH // 2, y + 22, "DOWN", 12, MUTED, centered=True)
-            return
-        label = actor.name.split(" · ", 1)[0] if actor.side == "player" else actor.name[:4]
+            sprite = self.defeat_sprites[actor.unit_id]
+        if acted:
+            sprite.opacify(0.57)
+        try:
+            self._draw_face_crop(sprite, crop, x, y, 53 * SCALE_X, 40 * SCALE_Y)
+        finally:
+            if acted:
+                sprite.opacify(1.0)
+
+    def _draw_order_entry(self, entry: TurnEntry, x: int, y: int, active: bool, intro: bool, acted: bool) -> None:
+        actor = entry.actor
+        w, h = ORDER_ITEM_WIDTH, ORDER_ITEM_HEIGHT
+        self.image_stretched(self.order_plate, x, y, w, h)
+        if active:
+            corners = (
+                (5, 1), (w - 5, 1), (w - 1, 5), (w - 1, h - 5),
+                (w - 5, h - 1), (5, h - 1), (1, h - 5), (1, 5),
+            )
+            for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
+                self.line(x + ax, y + ay, x + bx, y + by, GOLD)
+            marker_x, marker_y = x + w // 2, y + h + 4
+            for offset in range(-4, 5):
+                span = 4 - abs(offset)
+                self.line(marker_x - span, marker_y + offset, marker_x + span, marker_y + offset, GOLD)
+        self._draw_order_portrait(actor, x + 35, y + h // 2, acted)
+        accent = MINT if actor.side == "player" else CORAL
+        self.line(x + 63, y + 9, x + 63, y + h - 9, MUTED if acted or not actor.alive else accent)
+        label = actor.name.split(" · ", 1)[0]
         if entry.actions_this_round > 1:
-            label = f"{actor.name.split(' ', 1)[0]} {entry.action_number}/{entry.actions_this_round}"
-        self.text(x + 11, y + 28, label, 14, actor.accent)
+            label += f" {entry.action_number}/{entry.actions_this_round}"
+        name_color = MUTED if acted or not actor.alive else GOLD if active else TEXT
+        name_size = 16
+        while name_size > 12 and self._text_image(label, name_color, name_size).w > (w - 79) * SCALE_X:
+            name_size -= 1
+        self.text(x + 70, y + 34, label, name_size, name_color)
+        if not actor.alive:
+            self.text(x + 70, y + 14, "DOWN", 13, MUTED)
+            return
         speed_text = f"SPD {entry.speed}"
         speed_color = MUTED
         if intro and entry.previous_speed is not None and entry.previous_speed != entry.speed:
             speed_text = f"SPD {entry.previous_speed}→{entry.speed}"
             speed_color = MINT if entry.speed > entry.previous_speed else CORAL
-        self.text(x + 11, y + 9, speed_text, 12, speed_color)
-        self.text(x + 133, y + 22, f"d{entry.die}", 12, GOLD if active else MUTED, centered=True)
+        self.text(x + 70, y + 14, speed_text, 13, speed_color)
+        self.text(x + w - 17, y + 14, f"d{entry.die}", 13, GOLD if active else MUTED, centered=True)
 
     @staticmethod
     def _speed_label(battle: Battle, unit: Combatant) -> str:
