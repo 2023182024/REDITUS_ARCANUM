@@ -483,6 +483,7 @@ class CampaignScreen(BattleScreen):
         center_y = card_y + card_height / 2
         content_scale = card_height / 188
         self._draw_card_rect(center_x, center_y, card_width, card_height, (31, 37, 50), inset=8)
+        self._draw_card_illustration("enemy", card, center_x, center_y, card_width, card_height)
         self.text(
             center_x,
             card_y + card_height - 22 * content_scale,
@@ -578,6 +579,7 @@ class CampaignScreen(BattleScreen):
         center_y = card_y + card_height / 2
         scale = card_height / 188
         self._draw_card_rect(center_x, center_y, card_width, card_height, (31, 37, 50), inset=8)
+        self._draw_card_illustration("enemy", new_card, center_x, center_y, card_width, card_height)
         self.text(center_x, card_y + card_height - 22 * scale, new_card.name, round(13 * scale), GOLD, centered=True)
         lines = textwrap.wrap(new_card.description, width=8)[:2] or [new_card.description]
         description_y = card_y + (58 if len(lines) > 1 else 51) * scale

@@ -25,6 +25,7 @@ class SkillCard:
     hold_to_judge: bool = False
     effect_key: str | None = None
     splash_ratio: float = 0.0
+    source_enemy_id: str | None = None
 
     def short_effect(self) -> str:
         if self.splash_ratio:
@@ -156,9 +157,9 @@ def enemy_skills(enemy_id: str) -> list[SkillCard]:
         ],
     }
     if enemy_id in floor_two_skills:
-        return floor_two_skills[enemy_id]
-    if enemy_id == "glass_warden":
-        return [
+        skills = floor_two_skills[enemy_id]
+    elif enemy_id == "glass_warden":
+        skills = [
             SkillCard(
                 "유리 가시 폭우",
                 "방어 실패 시 출혈",
@@ -185,17 +186,21 @@ def enemy_skills(enemy_id: str) -> list[SkillCard]:
                 status_turns=2,
             ),
         ]
-    if enemy_id == "floor1_guardian":
-        return [
+    elif enemy_id == "floor1_guardian":
+        skills = [
             SkillCard("회랑 강타", "무거운 보스 공격", 1.28, 0.82),
             SkillCard("봉인 파동", "적중 시 쇠약", 1.0, 1.35, status_key="weak", status_amount=0.2),
         ]
-    if enemy_id == "glass_wraith":
-        return [
+    elif enemy_id == "glass_wraith":
+        skills = [
             SkillCard("유리 파편", "적중 시 쇠약", 1.0, 1.35, status_key="weak", status_amount=0.18),
             SkillCard("균열탄", "느리고 무거운 공격", 1.15, 0.88),
         ]
-    return [
-        SkillCard("압박 포효", "PERFECT 적중 시 강박", 1.0, 1.6, status_key="rest_lock", status_amount=0, status_turns=2),
-        SkillCard("그림자 습격", "빠른 공격", 0.9, 2.0),
-    ]
+    else:
+        skills = [
+            SkillCard("압박 포효", "PERFECT 적중 시 강박", 1.0, 1.6, status_key="rest_lock", status_amount=0, status_turns=2),
+            SkillCard("그림자 습격", "빠른 공격", 0.9, 2.0),
+        ]
+    for card in skills:
+        card.source_enemy_id = enemy_id
+    return skills

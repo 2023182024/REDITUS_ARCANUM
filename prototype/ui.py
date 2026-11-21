@@ -69,6 +69,24 @@ MINT = (112, 211, 178)
 CORAL = (231, 129, 119)
 BLUE = (116, 172, 226)
 
+# Face rectangles in the original enemy PNG, measured from its top-left corner (x, y, width, height).
+ENEMY_FACE_CROPS = {
+    "glass_wraith": (260, 52, 158, 110),
+    "ash_hound": (12, 125, 178, 124),
+    "glass_warden": (145, 77, 172, 120),
+    "floor1_guardian": (145, 34, 214, 150),
+    "frost_sentinel": (185, 58, 176, 123),
+    "ember_stalker": (4, 125, 165, 115),
+    "rune_duelist": (258, 1, 137, 96),
+    "mist_archer": (216, 62, 151, 106),
+    "iron_watcher": (232, 21, 203, 142),
+    "storm_hound": (47, 76, 168, 118),
+    "thorn_custodian": (157, 74, 174, 122),
+    "rune_reaper": (201, 92, 152, 107),
+    "frost_champion": (248, 40, 168, 118),
+    "veil_archivist": (221, 51, 158, 111),
+}
+
 CARD_ILLUSTRATION_FILES = {
     "A": {
         "정밀 타격": "A/precision_strike.png",
@@ -520,12 +538,22 @@ class BattleScreen:
         draw_w: int,
         draw_h: int,
     ) -> None:
+        visual_bottom = center_y - draw_h / 2
+        if card.source_enemy_id in ENEMY_FACE_CROPS:
+            sprite = self.enemy_sprites[card.source_enemy_id].image
+            left, top, width, height = ENEMY_FACE_CROPS[card.source_enemy_id]
+            scale = min(draw_w * 0.82 / width, draw_h * 0.38 / height) * min(SCALE_X, SCALE_Y)
+            sprite.clip_draw(
+                left, sprite.h - top - height, width, height,
+                round(center_x * SCALE_X), round((visual_bottom + draw_h * 0.615) * SCALE_Y),
+                max(1, round(width * scale)), max(1, round(height * scale)),
+            )
+            return
         illustration = self.card_illustrations.get((character_id, card.name))
         if not illustration and card.name == "공격":
             illustration = self.attack_card_illustration
         if not illustration:
             return
-        visual_bottom = center_y - draw_h / 2
         art_width = round(draw_w * 0.88)
         art_height = round(draw_h * 0.46)
         art_center_y = visual_bottom + draw_h * 0.58
@@ -1025,6 +1053,7 @@ class BattleScreen:
             inset=round(CARD_BACKGROUND_INSET * visual_scale),
         )
 
+        self._draw_card_illustration("enemy", skill, center_x, center_y, draw_w, draw_h)
         if progress >= 0.82:
             visual_bottom = center_y - draw_h / 2
             self.text(
