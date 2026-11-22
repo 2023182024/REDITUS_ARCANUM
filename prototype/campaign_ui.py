@@ -79,7 +79,7 @@ class CampaignScreen(BattleScreen):
         self.card_replace_rects: list[tuple[int, int, int, int]] = []
         self.card_replace_cancel_rect = (74, 115, 310, 170)
         shop_art = asset_root / "images" / "ui" / "shop"
-        self.shop_counter = p2d.load_image(str(shop_art / "counter.jpg"))
+        self.shop_counter = p2d.load_image(str(shop_art / "counter.png"))
         self.shop_potion = p2d.load_image(str(shop_art / "potion.png"))
         self.shop_offer_rects: list[tuple[int, int, int, int] | None] = []
         self.shop_reroll_rect = (902, 91, 1130, 170)
