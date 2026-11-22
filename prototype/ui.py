@@ -1118,7 +1118,8 @@ class BattleScreen:
 
     def _bar(self, x: int, y: int, w: int, h: int, ratio: float, color: tuple[int, int, int]) -> None:
         self.rect(x, y, w, h, (43, 49, 62))
-        self.rect(x, y, int(w * max(0, min(1, ratio))), h, color)
+        if ratio > 0:
+            self.rect(x, y, int(w * min(1, ratio)), h, color)
 
     def _draw_enemy_skill_reveal(self, battle: Battle, now: float) -> None:
         source = battle.incoming_source

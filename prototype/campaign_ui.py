@@ -666,6 +666,7 @@ class CampaignScreen(BattleScreen):
                 self.text(center_x, 405, "구매할 수 없음", 16, MUTED, centered=True)
                 self.shop_offer_rects.append((0, 0, 0, 0))
 
+        self._draw_shop_party_hp(party)
         self.panel(*self.shop_reroll_rect[:2], self.shop_reroll_rect[2] - self.shop_reroll_rect[0], self.shop_reroll_rect[3] - self.shop_reroll_rect[1], PANEL_LIGHT, LINE)
         self.text(
             (self.shop_reroll_rect[0] + self.shop_reroll_rect[2]) / 2,
@@ -688,6 +689,22 @@ class CampaignScreen(BattleScreen):
         self.text(720, 214, f"보유 유물: {relic_names}", 12, MINT, centered=True)
         self.text(720, 94, notice or "상품은 각 분류에서 하나씩 무작위로 제시됩니다.", 13, MUTED if not notice else GOLD, centered=True)
         p2d.update_canvas()
+
+    def _draw_shop_party_hp(self, party: list[PlayerCharacter]) -> None:
+        if not party:
+            return
+        left, top = 80, 220
+        row_height = 34
+        height = 48 + row_height * len(party)
+        self.panel(left, top - height, 404, height, PANEL, LINE)
+        self.text(left + 18, top - 22, "파티 체력", 17, GOLD)
+        for index, hero in enumerate(party):
+            y = top - 54 - index * row_height
+            name = hero.name.split(" · ", 1)[0]
+            color = TEXT if hero.alive else MUTED
+            self.text(left + 18, y, name, 16, color)
+            self._bar(left + 110, y - 4, 170, 8, hero.hp / hero.max_hp, hero.accent)
+            self.text(left + 297, y, f"{hero.hp} / {hero.max_hp}", 16, color)
 
     def draw_level_up(
         self,
