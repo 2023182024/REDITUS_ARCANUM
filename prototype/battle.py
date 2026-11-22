@@ -116,6 +116,7 @@ class Battle:
         self.result_color = (240, 236, 218)
         self.result_target_id: str | None = None
         self.result_damage = 0
+        self.result_stun_blocked = False
         self.result_secondary_target_id: str | None = None
         self.result_secondary_damage = 0
         self.result_started_at = 0.0
@@ -528,13 +529,14 @@ class Battle:
         self._record_attack_effect(hero, target, quality)
         self.attack_hit_qualities.append(quality)
 
+        stun_blocked = False
         if quality in ("GOOD", "PERFECT") and card.status_key and target.alive:
-            target.statuses.apply(card.status_key, card.status_turns, card.status_amount)
+            stun_blocked = not target.statuses.apply(card.status_key, card.status_turns, card.status_amount)
         if card.effect_key == "karmina_twin_slash" and quality in ("GOOD", "PERFECT") and target.alive:
             bleed = self.BLEED_AMOUNT * (2 if quality == "PERFECT" else 1)
             target.statuses.apply("bleed", self.BLEED_TURNS, bleed)
         if card.effect_key == "karmina_assault" and quality == "PERFECT" and target.alive:
-            target.statuses.apply("stun", 1)
+            stun_blocked = not target.statuses.apply("stun", 1)
         if card.effect_key == "lumiel_heal" and quality in ("GOOD", "PERFECT"):
             self._heal_lowest_party_member(round(dealt * 0.40))
         if card.effect_key == "lumiel_guard":
@@ -554,7 +556,7 @@ class Battle:
             else:
                 hero.perfect_stacks = 0
         secondary_target, secondary_damage = self._apply_splash(hero, target, dealt, card.splash_ratio)
-        self._show_result(quality, target, dealt, secondary_target, secondary_damage)
+        self._show_result(quality, target, dealt, secondary_target, secondary_damage, stun_blocked=stun_blocked)
         self._note(
             f"{hero.name} · {card.name} {self.attack_hit_index + 1}/{card.hit_count} · "
             f"{quality} · {dealt} 피해 → {target.name}"
@@ -691,10 +693,13 @@ class Battle:
         damage: int,
         secondary_target: Combatant | None = None,
         secondary_damage: int = 0,
+        *,
+        stun_blocked: bool = False,
     ) -> None:
         self.result_quality = quality
         self.result_target_id = target.unit_id
         self.result_damage = damage
+        self.result_stun_blocked = stun_blocked
         self.result_secondary_target_id = secondary_target.unit_id if secondary_target else None
         self.result_secondary_damage = secondary_damage
         self.result_started_at = time.monotonic()

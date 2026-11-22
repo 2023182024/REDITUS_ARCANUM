@@ -46,7 +46,8 @@ class StatusEffect:
 class StatusCollection:
     """Small, explicit status container so the battle rules stay easy to tune."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, stun_immune: bool = False) -> None:
+        self.stun_immune = stun_immune
         self.effects: dict[str, StatusEffect] = {}
 
     def get(self, key: str) -> StatusEffect | None:
@@ -55,20 +56,21 @@ class StatusCollection:
     def has(self, key: str) -> bool:
         return key in self.effects
 
-    def apply(self, key: str, turns: int = 1, amount: float = 0, hits: int = 0) -> None:
+    def apply(self, key: str, turns: int = 1, amount: float = 0, hits: int = 0) -> bool:
+        if key == "stun" and self.stun_immune:
+            return False
         old = self.effects.get(key)
         if key == "bleed" and old:
             old.amount += amount
             old.turns = max(old.turns, turns)
-            return
-        if key == "vulnerable":
+        elif key == "vulnerable":
             self.effects[key] = StatusEffect(key, turns=1, amount=amount, hits=max(1, hits))
-            return
-        if old:
+        elif old:
             old.turns = max(old.turns, turns)
             old.amount = max(old.amount, amount)
-            return
-        self.effects[key] = StatusEffect(key, turns=turns, amount=amount, hits=hits)
+        else:
+            self.effects[key] = StatusEffect(key, turns=turns, amount=amount, hits=hits)
+        return True
 
     def consume(self, key: str) -> StatusEffect | None:
         return self.effects.pop(key, None)

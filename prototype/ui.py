@@ -70,6 +70,7 @@ GOLD = (231, 190, 105)
 MINT = (112, 211, 178)
 CORAL = (231, 129, 119)
 BLUE = (116, 172, 226)
+STUN_IMMUNITY_LABEL = "기절 면역"
 
 # Face rectangles in the loaded sprite, measured from its top-left (x, y, width, height).
 ALLY_FACE_CROPS = {
@@ -1003,8 +1004,17 @@ class BattleScreen:
         self._bar(x - 66 * scale, foot_y - bar_offset * scale, 132 * scale, 9 * scale, enemy.hp / enemy.max_hp, CORAL)
         stats = f"HP {enemy.hp}/{enemy.max_hp} · ATK {round(battle.effective_attack(enemy))} · SPD {self._speed_label(battle, enemy)}"
         self.text(x, foot_y - 64 * scale, stats, 11 * scale, MUTED, centered=True)
+        chip_y = foot_y - 91 * scale
+        if enemy.statuses.stun_immune:
+            self.panel(x - 52, chip_y - 15, 104, 30, INK, GOLD)
+            self.text(x, chip_y, STUN_IMMUNITY_LABEL, 17, GOLD, centered=True)
+            self.keyword_tooltips.append((
+                (x - 52, chip_y - 15, x + 52, chip_y + 15), STUN_IMMUNITY_LABEL,
+                "기절 효과를 막습니다. 기절을 부여하는 공격의 피해는 그대로 받습니다.",
+            ))
+            chip_y -= 36
         for i, effect in enumerate(enemy.statuses.snapshot()[:2]):
-            self._draw_status_chip(x - 61 + i * 91, foot_y - 91 * scale, effect, (110, 57, 68))
+            self._draw_status_chip(x - 61 + i * 91, chip_y, effect, (110, 57, 68))
 
     def _draw_attack_effect(self, battle: Battle, now: float) -> None:
         effect = battle.attack_effect
@@ -1298,13 +1308,20 @@ class BattleScreen:
                 30,
             )
             number_image.opacify(opacity)
+            number_y = y + 76 + min(38, elapsed * 45)
             number_image.draw(
                 round(x * SCALE_X),
-                round((y + 76 + min(38, elapsed * 45)) * SCALE_Y),
+                round(number_y * SCALE_Y),
                 number_image.w,
                 number_image.h,
             )
             number_image.opacify(1.0)
+            if battle.result_stun_blocked and target_id == battle.result_target_id:
+                for color, outline in ((INK, 2), (GOLD, 0)):
+                    label = self._text_image(STUN_IMMUNITY_LABEL, color, 24, bold=True, outline=outline)
+                    label.opacify(opacity)
+                    label.draw(round(x * SCALE_X), round((number_y + 36) * SCALE_Y), label.w, label.h)
+                    label.opacify(1.0)
 
     def _draw_end_card(self, title: str, message: str, victory: bool) -> None:
         border = GOLD if victory else CORAL

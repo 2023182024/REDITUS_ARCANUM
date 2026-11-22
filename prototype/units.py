@@ -207,6 +207,7 @@ def create_enemies(encounter_id: str = "corridor") -> list[Enemy]:
                 attack=attack,
                 speed=speed,
                 accent=accent,
+                statuses=StatusCollection(stun_immune=unit_id == "veil_archivist"),
                 skills=enemy_skills(unit_id),
             )
             for unit_id, name, hp, attack, speed, accent in floor_two_encounters[encounter_id]
