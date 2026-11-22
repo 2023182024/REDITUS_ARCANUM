@@ -34,6 +34,12 @@ def adjusted_price(base_price: int, discount: bool) -> int:
     return math.ceil(base_price * 0.9) if discount else base_price
 
 
+def shop_heal_amount(hero: PlayerCharacter) -> int:
+    if not hero.alive or hero.hp >= hero.max_hp:
+        return 0
+    return min(hero.max_hp - hero.hp, max(1, round(hero.max_hp * PARTY_HEAL_RATIO)))
+
+
 def recruit_price(party_size: int, discount: bool = False) -> int:
     base = math.ceil(110 * math.sqrt(max(1, party_size)))
     return adjusted_price(base, discount)
@@ -102,7 +108,7 @@ def make_shop_offers(
     else:
         relic_offer = ShopOffer("relic", None, "유물 구입", "새로 획득할 유물이 없습니다.", 0, False)
 
-    if any(hero.alive and hero.hp < hero.max_hp for hero in party):
+    if any(shop_heal_amount(hero) for hero in party):
         heal_offer = ShopOffer(
             "heal",
             "party",

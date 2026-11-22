@@ -7,13 +7,13 @@ from dataclasses import dataclass
 from time import monotonic
 
 from campaign import FloorOne, FloorTwo, MapNode
-from campaign_economy import ShopOffer
+from campaign_economy import ShopOffer, shop_heal_amount
 from cards import MAX_DECK_SIZE, PLAYER_CARD_DAMAGE_SCALE, SkillCard, starter_deck
 from noticeboard import Noticeboard
 from relics import MAX_RELICS, RELIC_BY_ID
 from units import PlayerCharacter, character_info
 from ui import (
-    BattleScreen, BLUE, CARD_W, CORAL, DESIGN_HEIGHT, DESIGN_WIDTH, GOLD, HEIGHT,
+    ALLY_FACE_CROPS, BattleScreen, BLUE, CARD_W, CORAL, DESIGN_HEIGHT, DESIGN_WIDTH, GOLD, HEIGHT,
     INK, LINE, MINT, MUTED, PANEL, PANEL_LIGHT, SCALE_X, SCALE_Y, TEXT, WIDTH,
 )
 
@@ -78,9 +78,12 @@ class CampaignScreen(BattleScreen):
         self.reward_character_rects: list[tuple[int, int, int, int]] = []
         self.card_replace_rects: list[tuple[int, int, int, int]] = []
         self.card_replace_cancel_rect = (74, 115, 310, 170)
-        self.shop_offer_rects: list[tuple[int, int, int, int]] = []
-        self.shop_reroll_rect = (860, 112, 1090, 184)
-        self.shop_leave_rect = (1120, 112, 1350, 184)
+        shop_art = asset_root / "images" / "ui" / "shop"
+        self.shop_counter = p2d.load_image(str(shop_art / "counter.jpg"))
+        self.shop_potion = p2d.load_image(str(shop_art / "potion.png"))
+        self.shop_offer_rects: list[tuple[int, int, int, int] | None] = []
+        self.shop_reroll_rect = (902, 91, 1130, 170)
+        self.shop_leave_rect = (1150, 91, 1385, 170)
         self.level_up_stat_rects: dict[str, tuple[int, int, int, int]] = {}
         self.level_up_spin_rect = (560, 250, 880, 330)
         self.level_up_result_confirm_rect = (460, 145, 980, 245)
@@ -629,79 +632,127 @@ class CampaignScreen(BattleScreen):
         relic_ids: list[str],
         reroll_cost: int,
         notice: str = "",
+        floor_number: int = 1,
     ) -> None:
-        self._clear_page()
-        self.text(720, 900, "떠돌이 상점", 32, GOLD, centered=True)
-        self.text(1295, 900, f"보유 코인  {coins}", 18, GOLD, centered=True)
-        self.text(720, 855, f"동행자 {len(party)}/4   ·   유물 {len(relic_ids)}/{MAX_RELICS}", 15, MUTED, centered=True)
-        self.panel(80, 246, 1280, 550, PANEL, LINE)
-        self.shop_offer_rects.clear()
-        centers = (320, 720, 1120)
-        category_names = {"recruit": "영입", "upgrade": "강화", "relic": "유물", "heal": "회복"}
-        accents = {"recruit": BLUE, "upgrade": MINT, "relic": GOLD, "heal": CORAL}
-        for index, offer in enumerate(offers):
-            center_x = centers[index]
-            rect = (center_x - 175, 310, center_x + 175, 755)
-            border = accents[offer.category] if offer.available and not offer.sold else LINE
-            fill = PANEL_LIGHT if offer.available and not offer.sold else (24, 29, 41)
-            self.panel(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], fill, border)
-            self.text(center_x, 710, category_names[offer.category], 17, accents[offer.category], centered=True)
-            self.text(center_x, 655, offer.title, 20, TEXT if offer.available else MUTED, centered=True)
-            lines = textwrap.wrap(offer.description, width=22)[:4] or [offer.description]
-            for line_index, line in enumerate(lines):
-                self.text(center_x, 575 - line_index * 26, line, 14, MUTED, centered=True)
-            if offer.sold:
-                self.text(center_x, 430, "구매 완료", 19, MINT, centered=True)
-                self.shop_offer_rects.append((0, 0, 0, 0))
-            elif offer.available:
-                self.text(center_x, 405, f"가격  {offer.price} 코인", 17, GOLD, centered=True)
-                button = (center_x - 124, 326, center_x + 124, 378)
-                self.panel(*button[:2], button[2] - button[0], button[3] - button[1], (52, 48, 42), GOLD)
-                self.text(center_x, 343, "구매", 17, GOLD, centered=True)
-                self.shop_offer_rects.append(button)
-            else:
-                self.text(center_x, 405, "구매할 수 없음", 16, MUTED, centered=True)
-                self.shop_offer_rects.append((0, 0, 0, 0))
+        p2d.clear_canvas()
+        self.shop_counter.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        self.keyword_tooltips.clear()
+        self.text(54, 914, "떠돌이 상점", 34, TEXT)
+        self.text(233, 911, f"{floor_number}층", 18, GOLD)
+        self.panel(1204, 881, 188, 59, INK, BRASS)
+        self.text(1298, 910, f"보유 코인   {coins}", 20, GOLD, centered=True)
 
-        self._draw_shop_party_hp(party)
-        self.panel(*self.shop_reroll_rect[:2], self.shop_reroll_rect[2] - self.shop_reroll_rect[0], self.shop_reroll_rect[3] - self.shop_reroll_rect[1], PANEL_LIGHT, LINE)
-        self.text(
-            (self.shop_reroll_rect[0] + self.shop_reroll_rect[2]) / 2,
-            140,
-            f"상품 재배치 · {reroll_cost} 코인",
-            15,
-            GOLD,
-            centered=True,
-        )
-        self.panel(*self.shop_leave_rect[:2], self.shop_leave_rect[2] - self.shop_leave_rect[0], self.shop_leave_rect[3] - self.shop_leave_rect[1], (52, 48, 42), GOLD)
-        self.text(
-            (self.shop_leave_rect[0] + self.shop_leave_rect[2]) / 2,
-            140,
-            "상점 나가기",
-            16,
-            GOLD,
-            centered=True,
-        )
-        relic_names = " · ".join(RELIC_BY_ID[relic_id].name for relic_id in relic_ids) or "없음"
-        self.text(720, 214, f"보유 유물: {relic_names}", 12, MINT, centered=True)
-        self.text(720, 94, notice or "상품은 각 분류에서 하나씩 무작위로 제시됩니다.", 13, MUTED if not notice else GOLD, centered=True)
+        self.shop_offer_rects.clear()
+        preview_heal = False
+        for index, offer in enumerate(offers):
+            x = (275, 722, 1169)[index]
+            hovered = self._inside(*self.mouse_position, (x - 207, 247, x + 207, 830))
+            if offer.category == "heal" and hovered and offer.available and not offer.sold:
+                preview_heal = True
+            self._draw_shop_offer(x, offer, party, coins, hovered)
+
+        self.rect(0, 0, DESIGN_WIDTH, 225, (20, 27, 32))
+        self.line(0, 224, DESIGN_WIDTH, 224, BRASS)
+        self._draw_shop_party_hp(party, preview_heal)
+        self.line(578, 18, 578, 202, LINE)
+        self.text(612, 191, f"보유 유물   {len(relic_ids)} / {MAX_RELICS}", 19, GOLD)
+        if not relic_ids:
+            self.text(614, 147, "없음", 16, MUTED)
+        for index, relic_id in enumerate(relic_ids):
+            relic = RELIC_BY_ID[relic_id]
+            y = 146 - index * 44
+            self.image(self.relic_icons[relic_id], 634, y, 40, 40)
+            self.text(663, y, relic.name, 17, TEXT)
+            self.keyword_tooltips.append(((611, y - 21, 865, y + 21), relic.name, relic.description))
+
+        cost_text = f"{reroll_cost} 코인" if reroll_cost else "무료"
+        if reroll_cost > coins:
+            cost_text = f"{reroll_cost - coins}코인 부족"
+        self._shop_button(self.shop_reroll_rect, f"상품 재배치 · {cost_text}", coins >= reroll_cost)
+        self._shop_button(self.shop_leave_rect, "상점 나가기", True)
+        if notice:
+            for index, line in enumerate(textwrap.wrap(notice, width=38)):
+                self.text(1147, 62 - index * 20, line, 15, GOLD, centered=True)
+        self._draw_keyword_tooltip()
         p2d.update_canvas()
 
-    def _draw_shop_party_hp(self, party: list[PlayerCharacter]) -> None:
-        if not party:
-            return
-        left, top = 80, 220
-        row_height = 34
-        height = 48 + row_height * len(party)
-        self.panel(left, top - height, 404, height, PANEL, LINE)
-        self.text(left + 18, top - 22, "파티 체력", 17, GOLD)
+    def _shop_button(self, bounds, label: str, enabled: bool, *, highlighted: bool = False) -> None:
+        x, y, right, top = bounds
+        focused = enabled and (highlighted or self._inside(*self.mouse_position, bounds))
+        fill = (43, 66, 61) if focused else (24, 32, 38)
+        self.panel(x, y, right - x, top - y, fill, GOLD if focused else BRASS if enabled else LINE)
+        self.text((x + right) / 2, (y + top) / 2, label, 22, GOLD if enabled else MUTED, centered=True)
+
+    def _draw_shop_offer(self, x: int, offer: ShopOffer, party: list[PlayerCharacter], coins: int, hovered: bool) -> None:
+        category = {"recruit": "영입", "upgrade": "강화", "relic": "유물", "heal": "회복"}[offer.category]
+        title, description = offer.title, offer.description
+        sprite = None
+        max_height = 264
+        if offer.category in ("upgrade", "recruit") and offer.item_id:
+            data = character_info(offer.item_id)
+            title = f"{data['name'].split(' · ', 1)[0]} {category}"
+            sprite = self.portraits[offer.item_id]
+            max_height = 318
+            if offer.category == "upgrade":
+                hero = next(member for member in party if member.unit_id == offer.item_id)
+                description = f"Lv. {hero.level}" if offer.sold else f"Lv. {hero.level} → {hero.level + 1} · 추가 강화 룰렛"
+            else:
+                description = data["trait"]
+        elif offer.category == "relic":
+            sprite = self.relic_icons.get(offer.item_id)
+        elif offer.category == "heal":
+            sprite = self.shop_potion
+        if sprite:
+            scale = min(300 / sprite.w, max_height / sprite.h)
+            w, h = round(sprite.w * scale), round(sprite.h * scale)
+            sprite.opacify(0.45 if offer.sold or not offer.available else 1.0)
+            self.image(sprite, x, 457 + h // 2, w, h)
+            sprite.opacify(1.0)
+
+        self.image_stretched(self.map_nameplate, x - 206, 300, 412, 123)
+        self.panel(x - 35, 405, 70, 30, INK, BRASS)
+        self.text(x, 420, category, 16, GOLD, centered=True)
+        self.text(x, 379, title, 28, SEPIA, centered=True)
+        lines = textwrap.wrap(description, width=26)
+        for index, line in enumerate(lines):
+            self.text(x, 340 + (len(lines) - 1) * 9 - index * 18, line, 17, SEPIA, centered=True)
+        button = (x - 130, 248, x + 130, 302)
+        enabled = offer.available and not offer.sold and coins >= offer.price
+        if offer.sold:
+            action = "판매 완료"
+        elif not offer.available:
+            action = "구매 불가"
+        elif coins < offer.price:
+            action = f"{offer.price} 코인 · {offer.price - coins}코인 부족"
+        else:
+            verb = "구매" if offer.category == "relic" else category
+            action = f"{offer.price} 코인 · {verb}"
+        self._shop_button(button, action, enabled, highlighted=hovered)
+        self.shop_offer_rects.append(button if enabled else None)
+
+    def _draw_shop_party_hp(self, party: list[PlayerCharacter], preview_heal: bool) -> None:
+        self.text(56, 191, "파티 체력", 21, GOLD)
+        if preview_heal:
+            self.text(175, 191, "회복 미리보기", 17, MINT)
         for index, hero in enumerate(party):
-            y = top - 54 - index * row_height
-            name = hero.name.split(" · ", 1)[0]
+            y = 149 - index * 37
+            self._draw_face_crop(self.portraits[hero.unit_id], ALLY_FACE_CROPS[hero.unit_id],
+                                 76, y, 37, 25)
             color = TEXT if hero.alive else MUTED
-            self.text(left + 18, y, name, 16, color)
-            self._bar(left + 110, y - 4, 170, 8, hero.hp / hero.max_hp, hero.accent)
-            self.text(left + 297, y, f"{hero.hp} / {hero.max_hp}", 16, color)
+            self.text(116, y, hero.name.split(" · ", 1)[0], 17, color)
+            left, width = 200, 169
+            self._bar(left, y - 4, width, 8, hero.hp / hero.max_hp, hero.accent)
+            self.text(386, y, f"{hero.hp} / {hero.max_hp}", 16, color)
+            gain = shop_heal_amount(hero) if preview_heal else 0
+            if gain:
+                start = left + int(width * hero.hp / hero.max_hp)
+                end = left + int(width * (hero.hp + gain) / hero.max_hp)
+                self.rect(start, y - 4, end - start, 8, (64, 131, 111))
+                for pos in range(start, end - 3, 6):
+                    self.line(pos, y - 3, pos + 3, y + 3, MINT)
+                self.text(514, y, f"+{gain}", 17, MINT)
+            elif not hero.alive:
+                self.text(505, y, "전투 불능", 14, MUTED)
 
     def draw_level_up(
         self,
@@ -805,7 +856,7 @@ class CampaignScreen(BattleScreen):
 
     def shop_offer_at(self, x: int, y: int) -> int | None:
         for index, rect in enumerate(self.shop_offer_rects):
-            if rect != (0, 0, 0, 0) and self._inside(x, y, rect):
+            if rect is not None and self._inside(x, y, rect):
                 return index
         return None
 

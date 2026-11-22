@@ -638,6 +638,7 @@ def main() -> None:
                     relic_ids,
                     shop.next_reroll_cost,
                     shop.notice,
+                    floor_number=floor_map.floor_number,
                 )
             elif mode == "level_up_result" and level_up_result:
                 hero_name, stat_name, roll, before, after = level_up_result
