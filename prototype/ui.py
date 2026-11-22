@@ -168,6 +168,10 @@ class BattleScreen:
         order_art = asset_root / "images" / "ui" / "turn_order"
         self.order_rail = p2d.load_image(str(order_art / "rail.png"))
         self.order_plate = p2d.load_image(str(order_art / "plate.png"))
+        self.relic_icons = {
+            relic_id: p2d.load_image(str(asset_root / "images" / "relics" / f"{relic_id}.png"))
+            for relic_id in RELIC_BY_ID
+        }
         timing_ui_root = asset_root / "images" / "ui" / "timing_judgement"
         self.timing_ui_sprites = {
             "panel": p2d.load_image(str(timing_ui_root / "panel_frame.png")),
@@ -371,7 +375,8 @@ class BattleScreen:
         background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
         self._draw_order(battle, now)
         self._draw_battlefield(battle, now, floor_number)
-        self._draw_relic_list(battle)
+        for index, relic_id in enumerate(battle.relic_ids[:MAX_RELICS]):
+            self._draw_relic_slot(relic_id, 330 + index * 57, 12)
         self._draw_action_cards(battle, now)
         if battle.phase == "player" and battle.selected_card:
             self._draw_selected_target_card(battle, now)
@@ -420,27 +425,28 @@ class BattleScreen:
         if not hovered:
             return
         _, title, description = hovered
-        lines = textwrap.wrap(description, width=27) or [description]
+        lines = textwrap.wrap(description, width=22) or [description]
         width = 310
         height = 48 + len(lines) * 19
         x = min(max(12, mouse_x + 16), DESIGN_WIDTH - width - 12)
         y = min(max(12, mouse_y + 18), DESIGN_HEIGHT - height - 12)
         self.panel(x, y, width, height, (18, 24, 37), GOLD)
-        self.text(x + 12, y + height - 19, title, 13, GOLD)
+        self.text(x + 20, y + height - 19, title, 16, GOLD)
         for index, line in enumerate(lines):
-            self.text(x + 12, y + height - 39 - index * 18, line, 11, TEXT)
+            self.text(x + 20, y + height - 39 - index * 18, line, 15, TEXT)
 
-    def _draw_relic_list(self, battle: Battle) -> None:
-        relics = [RELIC_BY_ID[relic_id] for relic_id in battle.relic_ids if relic_id in RELIC_BY_ID]
-        if not relics:
+    def _draw_relic_slot(self, relic_id: str, x: int, y: int, *, show_name: bool = False) -> None:
+        relic = RELIC_BY_ID.get(relic_id)
+        if relic is None:
             return
-        x, y, width = 330, 0, 180
-        row_height = 26
-        height = 40 + row_height * len(relics)
-        self.panel(x, y, width, height, (18, 24, 37), GOLD)
-        self.text(x + 12, y + height - 20, f"보유 유물  {len(relics)} / {MAX_RELICS}", 12, GOLD)
-        for index, relic in enumerate(relics):
-            self.text(x + 12, y + height - 43 - index * row_height, f"◆  {relic.name}", 11, TEXT)
+        width, height = (156 if show_name else 50), 58
+        bounds = (x, y, x + width, y + height)
+        hovered = self._inside(*self.mouse_position, bounds)
+        self.panel(x, y, width, height, (18, 24, 37), GOLD if hovered else (115, 94, 66))
+        self.image(self.relic_icons[relic_id], x + 25, y + height // 2, 50, 50)
+        if show_name:
+            self.text(x + 52, y + height // 2, relic.name, 15, TEXT)
+        self.keyword_tooltips.append((bounds, relic.name, relic.description))
 
     def _advance_turn_focus(self, battle: Battle, now: float) -> None:
         elapsed = max(0.0, min(0.05, now - self.turn_focus_last_at))

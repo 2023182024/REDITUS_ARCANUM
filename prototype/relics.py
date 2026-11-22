@@ -18,11 +18,11 @@ class Relic:
 RELICS = (
     Relic("precision_clock", "정밀한 시계", "PERFECT 공격 피해량 +10%"),
     Relic("focus_crystal", "집중의 수정", "PERFECT 방어 성공 시 다음 공격 피해량 +10%"),
-    Relic("old_pen", "낡은 만년필", "휴식 시 손패가 비어 있지 않으면 10% 확률로 카드 1장 추가 드로우"),
+    Relic("old_pen", "낡은 만년필", "휴식으로 카드를 뽑은 뒤 손패가 5장 미만이면 10% 확률로 1장 더 뽑습니다."),
     Relic("cycle_compass", "순환의 나침반", "전투 중 처음 손패가 소진될 때 카드 1장 추가 드로우"),
     Relic("first_strike_charm", "선공자의 부적", "가장 먼저 행동하는 아군의 첫 공격 피해량 +15%"),
     Relic("life_crystal", "생명의 수정", "아군이 처음으로 체력 30% 이하가 되면 최대 체력의 30% 회복"),
-    Relic("immortal_goblet", "불멸의 성배", "전투당 최초의 치명타를 체력 1로 버티고 최대 체력의 10% 회복"),
+    Relic("immortal_goblet", "불멸의 성배", "전투당 한 번, 아군이 쓰러질 피해를 받으면 체력 1로 버티고 최대 체력의 10%를 회복합니다."),
     Relic("warrior_insignia", "전사의 휘장", "체력이 50% 이상인 적에게 주는 피해 +10%"),
     Relic("hunter_insignia", "사냥꾼의 휘장", "체력이 50% 이하인 적에게 주는 피해 +10%"),
     Relic("counter_bell", "반격의 종", "PERFECT 방어 성공 시 받은 피해의 30% 반사"),

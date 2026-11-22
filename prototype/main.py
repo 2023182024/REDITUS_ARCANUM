@@ -397,6 +397,7 @@ def main() -> None:
                 elif event.type == p2d.SDL_MOUSEMOTION:
                     x = round(event.x / SCALE_X)
                     y = round((HEIGHT - event.y) / SCALE_Y)
+                    screen.mouse_position = (x, y)
                     if mode == "map" and floor_map and map_scroll_dragging:
                         map_scroll_y = screen.map_scroll_from_thumb_bottom(
                             y - map_scroll_drag_offset, floor_map

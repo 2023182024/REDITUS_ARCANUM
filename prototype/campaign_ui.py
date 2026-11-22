@@ -141,13 +141,16 @@ class CampaignScreen(BattleScreen):
         self.rect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT, (35, 26, 24))
         self.map_node_rects.clear()
         self.map_character_rects.clear()
+        self.keyword_tooltips.clear()
         left, bottom, right, top = self.map_viewport
         map_center_x = (left + right) // 2
         self.text(map_center_x, 919, floor_map.floor_title, 30, GOLD, centered=True)
         self.text(353, 925, f"코인 {coins}", 17, GOLD)
         if relic_ids:
-            relic_names = " · ".join(RELIC_BY_ID[relic_id].name for relic_id in relic_ids[:5])
-            self.text(353, 900, f"유물: {relic_names}", 12, MINT)
+            relic_x = MAP_LAYOUT_LEFT + 12
+            self.text(relic_x, 816, f"보유 유물  {len(relic_ids)} / {MAX_RELICS}", 16, GOLD)
+            for index, relic_id in enumerate(relic_ids[:MAX_RELICS]):
+                self._draw_relic_slot(relic_id, relic_x, 738 - index * 70, show_name=True)
         self.panel(self.map_restart_rect[0], self.map_restart_rect[1], self.map_restart_rect[2] - self.map_restart_rect[0], self.map_restart_rect[3] - self.map_restart_rect[1], LEATHER, BRASS)
         self.text((self.map_restart_rect[0] + self.map_restart_rect[2]) / 2, 889, "처음으로", 13, MUTED, centered=True)
 
@@ -186,6 +189,8 @@ class CampaignScreen(BattleScreen):
                 self.deck_preview_character_id,
                 decks.get(self.deck_preview_character_id) if decks else None,
             )
+        else:
+            self._draw_keyword_tooltip()
         p2d.update_canvas()
 
     def _draw_route_panel(
