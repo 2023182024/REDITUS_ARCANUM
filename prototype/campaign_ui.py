@@ -9,6 +9,7 @@ from time import monotonic
 from campaign import FloorOne, FloorTwo, MapNode
 from campaign_economy import ShopOffer
 from cards import MAX_DECK_SIZE, PLAYER_CARD_DAMAGE_SCALE, SkillCard, starter_deck
+from noticeboard import Noticeboard
 from relics import MAX_RELICS, RELIC_BY_ID
 from units import PlayerCharacter, character_info
 from ui import (
@@ -62,8 +63,8 @@ class CampaignScreen(BattleScreen):
         self.map_binding = p2d.load_image(str(map_art / "binding.png"))
         self.map_nameplate = p2d.load_image(str(map_art / "nameplate.png"))
         self.start_rect = (535, 230, 905, 325)
-        self.confirm_rect = (540, 125, 900, 205)
-        self.character_rects: dict[str, tuple[int, int, int, int]] = {}
+        self.noticeboard = Noticeboard(asset_root)
+        self.confirm_rect = (566, 35, 874, 105)
         self.map_character_rects: dict[str, tuple[int, int, int, int]] = {}
         self.map_node_rects: dict[str, tuple[int, int, int, int]] = {}
         self.map_viewport = (MAP_LAYOUT_LEFT + RELIC_COLUMN_WIDTH, 80, MAP_LAYOUT_RIGHT, 844)
@@ -100,30 +101,21 @@ class CampaignScreen(BattleScreen):
         self.text(720, 278, "게임 시작", 26, GOLD, centered=True)
         p2d.update_canvas()
 
-    def draw_character_select(self, offers: list[str], selected_id: str | None) -> None:
-        self._clear_page()
-        self.character_rects.clear()
-        self.text(720, 900, "동행자 선택", 30, TEXT, centered=True)
-        self.text(720, 858, "제시된 두 명 중 한 명을 선택하세요", 15, MUTED, centered=True)
-        centers = (505, 935)
-        for character_id, center_x in zip(offers, centers):
-            data = character_info(character_id)
-            rect = (center_x - 180, 265, center_x + 180, 805)
-            self.character_rects[character_id] = rect
-            selected = character_id == selected_id
-            border = GOLD if selected else LINE
-            fill = (39, 40, 48) if selected else PANEL
-            self.panel(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], fill, border)
-            self.text(center_x, 765, data["name"], 21, data["accent"], centered=True)
-            self.circle(center_x, 580, 143, (34, 40, 54), filled=True)
-            self.image(self.portraits[character_id], center_x, 585, 166, 249)
-            self.text(center_x, 423, f"HP {data['hp']}   ·   ATK {data['attack']}   ·   SPD {data['speed']}", 14, TEXT, centered=True)
-            self.text(center_x, 382, data["trait"], 14, MUTED, centered=True)
-            self.text(center_x, 318, "선택됨" if selected else "클릭하여 선택", 14, GOLD if selected else MUTED, centered=True)
-        button_fill = (52, 48, 42) if selected_id else PANEL_LIGHT
-        button_edge = GOLD if selected_id else LINE
-        self.panel(self.confirm_rect[0], self.confirm_rect[1], self.confirm_rect[2] - self.confirm_rect[0], self.confirm_rect[3] - self.confirm_rect[1], button_fill, button_edge)
-        self.text(720, 165, "1층 맵으로", 19, GOLD if selected_id else MUTED, centered=True)
+    def draw_character_select(self, offers: list[str], selected_id: str | None, elapsed: float | None = None) -> None:
+        p2d.clear_canvas()
+        self.noticeboard.draw(self, offers, selected_id, elapsed)
+        if elapsed is None:
+            left, bottom, right, top = self.confirm_rect
+            edge = GOLD if selected_id else LINE
+            self.panel(left, bottom, right - left, top - bottom, (32, 51, 51) if selected_id else PANEL, edge)
+            label = "동행자를 선택하세요"
+            if selected_id:
+                name = character_info(selected_id)["name"].split(" · ", 1)[0]
+                particle = "과" if (ord(name[-1]) - ord("가")) % 28 else "와"
+                label = f"{name}{particle} 출발"
+            self.text((left + right) / 2, (top + bottom) / 2, label, 26, edge if selected_id else MUTED, centered=True)
+            if self.deck_preview_character_id:
+                self._draw_deck_preview(self.deck_preview_character_id, None)
         p2d.update_canvas()
 
     def draw_map(
@@ -857,12 +849,6 @@ class CampaignScreen(BattleScreen):
 
     def title_start_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.start_rect)
-
-    def selected_character_at(self, x: int, y: int) -> str | None:
-        for character_id, rect in self.character_rects.items():
-            if self._inside(x, y, rect):
-                return character_id
-        return None
 
     def confirm_selection_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.confirm_rect)

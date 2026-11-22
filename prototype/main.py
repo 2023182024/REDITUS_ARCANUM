@@ -14,6 +14,7 @@ from campaign_economy import STARTING_COINS, ShopOffer, victory_coins
 from cards import MAX_DECK_SIZE, SkillCard, enemy_skills, player_reward_card, starter_deck
 from campaign_ui import CampaignScreen, MapPan
 from relics import MAX_RELICS, RELICS
+from noticeboard import DEPARTURE_SECONDS
 from shop import ShopSession
 from units import CHARACTER_DATA, PlayerCharacter, create_party
 from ui import HEIGHT, SCALE_X, SCALE_Y, WIDTH
@@ -31,6 +32,7 @@ def main() -> None:
         screen = CampaignScreen(project_root)
         mode = "title"
         offers: list[str] = []
+        departure_started_at: float | None = None
         selected_character_id: str | None = None
         floor_map: FloorOne | FloorTwo | None = None
         map_scroll_y = 0
@@ -340,6 +342,8 @@ def main() -> None:
             for event in p2d.get_events():
                 if event.type == p2d.SDL_QUIT:
                     running = False
+                elif mode == "select" and departure_started_at is not None:
+                    continue
                 elif event.type == p2d.SDL_KEYDOWN:
                     if event.key == p2d.SDLK_ESCAPE:
                         if mode == "reward":
@@ -367,7 +371,7 @@ def main() -> None:
                         elif mode in ("select", "map", "complete"):
                             map_pan = None
                             map_scroll_dragging = False
-                            if mode == "map" and screen.deck_preview_character_id:
+                            if mode in ("map", "select") and screen.deck_preview_character_id:
                                 screen.close_deck_preview()
                             else:
                                 mode = "title"
@@ -375,9 +379,8 @@ def main() -> None:
                         else:
                             running = False
                     elif mode == "select" and event.key == p2d.SDLK_RETURN and selected_character_id:
-                        floor_map = FloorOne()
-                        map_scroll_y = 0
-                        mode = "map"
+                        if not screen.deck_preview_character_id:
+                            departure_started_at = time.monotonic()
                     elif mode == "battle" and battle:
                         screen.handle_key(battle, event.key)
                     elif mode == "level_up" and event.key == p2d.SDLK_SPACE:
@@ -438,6 +441,8 @@ def main() -> None:
                     y = round((HEIGHT - event.y) / SCALE_Y)
                     if mode == "title" and screen.title_start_clicked(x, y):
                         offers = random.sample(list(CHARACTER_DATA), 2)
+                        screen.close_deck_preview()
+                        departure_started_at = None
                         selected_character_id = None
                         campaign_decks.clear()
                         campaign_roster.clear()
@@ -447,16 +452,17 @@ def main() -> None:
                         reward_coins_paid = False
                         mode = "select"
                     elif mode == "select":
-                        clicked_character = screen.selected_character_at(x, y)
-                        if clicked_character:
-                            selected_character_id = clicked_character
-                            campaign_decks.clear()
-                            campaign_decks[clicked_character] = starter_deck(clicked_character)
-                            campaign_roster.clear()
+                        if screen.deck_preview_character_id:
+                            if screen.map_deck_preview_close_clicked(x, y):
+                                screen.close_deck_preview()
+                        elif hit := screen.noticeboard.candidate_at(offers, x, y):
+                            character_id, deck_link = hit
+                            if deck_link:
+                                screen.toggle_deck_preview(character_id)
+                            else:
+                                selected_character_id = character_id
                         elif screen.confirm_selection_clicked(x, y) and selected_character_id:
-                            floor_map = FloorOne()
-                            map_scroll_y = 0
-                            mode = "map"
+                            departure_started_at = time.monotonic()
                     elif mode == "map" and floor_map and selected_character_id:
                         if screen.deck_preview_character_id:
                             if screen.map_deck_preview_close_clicked(x, y):
@@ -604,7 +610,15 @@ def main() -> None:
             if mode == "title":
                 screen.draw_title()
             elif mode == "select":
-                screen.draw_character_select(offers, selected_character_id)
+                elapsed = now - departure_started_at if departure_started_at is not None else None
+                if elapsed is not None and elapsed >= DEPARTURE_SECONDS and selected_character_id:
+                    campaign_decks[selected_character_id] = starter_deck(selected_character_id)
+                    floor_map = FloorOne()
+                    map_scroll_y = 0
+                    mode = "map"
+                    departure_started_at = None
+                else:
+                    screen.draw_character_select(offers, selected_character_id, elapsed)
             elif mode == "map" and floor_map and selected_character_id:
                 screen.draw_map(
                     floor_map,
