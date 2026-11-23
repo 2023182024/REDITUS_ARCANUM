@@ -79,6 +79,7 @@ class CampaignScreen(BattleScreen):
         self.card_replace_rects: list[tuple[int, int, int, int]] = []
         self.card_replace_cancel_rect = (74, 115, 310, 170)
         shop_art = asset_root / "images" / "ui" / "shop"
+        self.coin_icon = p2d.load_image(str(shop_art / "coin1.png"))
         self.shop_counter = p2d.load_image(str(shop_art / "counter.png"))
         self.shop_potion = p2d.load_image(str(shop_art / "potion.png"))
         self.shop_offer_rects: list[tuple[int, int, int, int] | None] = []
@@ -140,7 +141,7 @@ class CampaignScreen(BattleScreen):
         left, bottom, right, top = self.map_viewport
         map_center_x = (left + right) // 2
         self.text(map_center_x, 919, floor_map.floor_title, 30, GOLD, centered=True)
-        self.text(353, 925, f"코인 {coins}", 17, GOLD)
+        self._draw_coin_label(388, 925, str(coins), 17, GOLD)
         if relic_ids:
             relic_x = MAP_LAYOUT_LEFT + 12
             self.text(relic_x, 816, f"보유 유물  {len(relic_ids)} / {MAX_RELICS}", 16, GOLD)
@@ -640,7 +641,7 @@ class CampaignScreen(BattleScreen):
         self.text(54, 914, "떠돌이 상점", 34, TEXT)
         self.text(233, 911, f"{floor_number}층", 18, GOLD)
         self.panel(1204, 881, 188, 59, INK, BRASS)
-        self.text(1298, 910, f"보유 코인   {coins}", 20, GOLD, centered=True)
+        self._draw_coin_label(1298, 910, str(coins), 20, GOLD)
 
         self.shop_offer_rects.clear()
         preview_heal = False
@@ -665,10 +666,10 @@ class CampaignScreen(BattleScreen):
             self.text(663, y, relic.name, 17, TEXT)
             self.keyword_tooltips.append(((611, y - 21, 865, y + 21), relic.name, relic.description))
 
-        cost_text = f"{reroll_cost} 코인" if reroll_cost else "무료"
+        reroll_label = f"{reroll_cost} · 상품 재배치" if reroll_cost else "상품 재배치 · 무료"
         if reroll_cost > coins:
-            cost_text = f"{reroll_cost - coins}코인 부족"
-        self._shop_button(self.shop_reroll_rect, f"상품 재배치 · {cost_text}", coins >= reroll_cost)
+            reroll_label = f"{reroll_cost} · 재배치 ({reroll_cost - coins} 부족)"
+        self._shop_button(self.shop_reroll_rect, reroll_label, coins >= reroll_cost, show_coin=reroll_cost > 0)
         self._shop_button(self.shop_leave_rect, "상점 나가기", True)
         if notice:
             for index, line in enumerate(textwrap.wrap(notice, width=38)):
@@ -676,12 +677,27 @@ class CampaignScreen(BattleScreen):
         self._draw_keyword_tooltip()
         p2d.update_canvas()
 
-    def _shop_button(self, bounds, label: str, enabled: bool, *, highlighted: bool = False) -> None:
+    def _draw_coin_label(self, x, y, label, size, color) -> None:
+        # Center the icon and text together using the rendered pixel widths.
+        icon_size = round((size + 9) * min(SCALE_X, SCALE_Y))
+        gap = round(6 * SCALE_X)
+        text_image = self._text_image(label, color, size)
+        left = round(x * SCALE_X - (icon_size + gap + text_image.w) / 2)
+        center_y = round(y * SCALE_Y)
+        self.coin_icon.draw(left + icon_size / 2, center_y, icon_size, icon_size)
+        text_image.draw(left + icon_size + gap + text_image.w / 2, center_y)
+
+    def _shop_button(self, bounds, label: str, enabled: bool, *, highlighted: bool = False, show_coin: bool = False) -> None:
         x, y, right, top = bounds
         focused = enabled and (highlighted or self._inside(*self.mouse_position, bounds))
         fill = (43, 66, 61) if focused else (24, 32, 38)
         self.panel(x, y, right - x, top - y, fill, GOLD if focused else BRASS if enabled else LINE)
-        self.text((x + right) / 2, (y + top) / 2, label, 22, GOLD if enabled else MUTED, centered=True)
+        center_x, center_y = (x + right) / 2, (y + top) / 2
+        color = GOLD if enabled else MUTED
+        if show_coin:
+            self._draw_coin_label(center_x, center_y, label, 22, color)
+        else:
+            self.text(center_x, center_y, label, 22, color, centered=True)
 
     def _draw_shop_offer(self, x: int, offer: ShopOffer, party: list[PlayerCharacter], coins: int, hovered: bool) -> None:
         category = {"recruit": "영입", "upgrade": "강화", "relic": "유물", "heal": "회복"}[offer.category]
@@ -723,11 +739,11 @@ class CampaignScreen(BattleScreen):
         elif not offer.available:
             action = "구매 불가"
         elif coins < offer.price:
-            action = f"{offer.price} 코인 · {offer.price - coins}코인 부족"
+            action = f"{offer.price} · {offer.price - coins} 부족"
         else:
             verb = "구매" if offer.category == "relic" else category
-            action = f"{offer.price} 코인 · {verb}"
-        self._shop_button(button, action, enabled, highlighted=hovered)
+            action = f"{offer.price} · {verb}"
+        self._shop_button(button, action, enabled, highlighted=hovered, show_coin=offer.available and not offer.sold)
         self.shop_offer_rects.append(button if enabled else None)
 
     def _draw_shop_party_hp(self, party: list[PlayerCharacter], preview_heal: bool) -> None:
