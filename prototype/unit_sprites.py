@@ -1,6 +1,7 @@
 """Battle unit textures and their foot-anchored defeat animation."""
 
 import ctypes
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,14 +54,19 @@ class UnitSpritePose:
     height: int
     defeated_at: float | None = None
 
-    def draw_defeat(self, gray: p2d.Image, now: float) -> bool:
+    def draw_defeat(self, gray: p2d.Image, now: float, trembles: bool = False) -> bool:
         if self.defeated_at is None:
             self.defeated_at = now
         # Briefly show the full grayscale silhouette before the top falls.
-        progress = max(0.0, (now - self.defeated_at - 0.12) / 0.50)
+        elapsed = now - self.defeated_at
+        progress = max(0.0, (elapsed - 0.12) / 0.50)
         if progress >= 1:
             return False
         height = max(1, round(self.height * (1 - progress * progress)))
         bottom = self.y - self.height / 2
-        gray.draw(self.x, bottom + height / 2, self.width, height)
+        x = self.x
+        if trembles:
+            amplitude = self.width * 0.04 * (1 - progress)
+            x += round(amplitude * math.sin(math.tau * 8 * elapsed))
+        gray.draw(x, bottom + height / 2, self.width, height)
         return True

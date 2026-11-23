@@ -130,6 +130,7 @@ class EnemySprite:
     width: int
     height: int
     size_multiplier: int
+    trembles_on_defeat: bool
 
     @property
     def half_width(self) -> int:
@@ -198,6 +199,7 @@ class BattleScreen:
                 scale = min(max_width / sprite.w, max_height / sprite.h)
                 self.enemy_sprites[path.stem] = EnemySprite(
                     sprite, round(sprite.w * scale) * multiplier, round(sprite.h * scale) * multiplier, multiplier,
+                    trembles_on_defeat=rank in ("elite", "boss"),
                 )
         for character_id in "ABCD":
             path = asset_root / "images" / "characters_5x" / f"{character_id}.png"
@@ -837,11 +839,11 @@ class BattleScreen:
 
     def _draw_unit_body(
         self, unit: Combatant, sprite: p2d.Image, x: int, y: int, width: int, height: int,
-        now: float, *, hidden: bool = False,
+        now: float, *, hidden: bool = False, trembles_on_defeat: bool = False,
     ) -> bool:
         if not unit.alive:
             pose = self.unit_poses.get(unit.unit_id)
-            return pose is not None and pose.draw_defeat(self.defeat_sprites[unit.unit_id], now)
+            return pose is not None and pose.draw_defeat(self.defeat_sprites[unit.unit_id], now, trembles_on_defeat)
 
         scale = min(SCALE_X, SCALE_Y)
         pose = UnitSpritePose(round(x * SCALE_X), round(y * SCALE_Y), round(width * scale), round(height * scale))
@@ -1002,6 +1004,7 @@ class BattleScreen:
             self.circle(x, y, 65 * scale, GOLD)
         if not self._draw_unit_body(
             enemy, sprite.image, x, foot_y + sprite.height // 2, sprite.width, sprite.height, now,
+            trembles_on_defeat=sprite.trembles_on_defeat,
         ):
             self.circle(x, y, 40, (72, 68, 81), filled=True)
             self.text(x, y, "DOWN", 14, MUTED, centered=True)
