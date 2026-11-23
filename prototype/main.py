@@ -64,7 +64,8 @@ def main() -> None:
         level_up_character_id: str | None = None
         level_up_stat: str | None = None
         level_up_spinning = False
-        level_up_spin_started_at = 0.0
+        displayed_roll = 0
+        next_roll_at = 0.0
         level_up_roll_range = (1, 9)
         level_up_result: tuple[str, str, int, dict[str, int], dict[str, int]] | None = None
         last_coin_reward = 0
@@ -320,13 +321,9 @@ def main() -> None:
             level_up_spinning = False
             level_up_roll_range = (1, 9)
 
-        def roulette_number(now: float) -> int:
-            minimum, maximum = level_up_roll_range
-            return minimum + int(max(0.0, now - level_up_spin_started_at) * 13) % (maximum - minimum + 1)
-
-        def stop_level_up(now: float) -> None:
-            if level_up_spinning and level_up_stat:
-                finish_level_up(roulette_number(now))
+        def stop_level_up() -> None:
+            if level_up_spinning and level_up_stat and displayed_roll:
+                finish_level_up(displayed_roll)
 
         def confirm_level_up_result() -> None:
             nonlocal level_up_result, mode
@@ -384,7 +381,7 @@ def main() -> None:
                     elif mode == "battle" and battle:
                         screen.handle_key(battle, event.key)
                     elif mode == "level_up" and event.key == p2d.SDLK_SPACE:
-                        stop_level_up(time.monotonic())
+                        stop_level_up()
                     elif mode == "level_up_result" and event.key in (p2d.SDLK_RETURN, p2d.SDLK_SPACE):
                         confirm_level_up_result()
                 elif event.type == p2d.SDL_KEYUP and mode == "battle" and battle:
@@ -576,12 +573,15 @@ def main() -> None:
                             )
                             if hero:
                                 level_up_roll_range = hero.level_up_roll_range(selected_stat)
+                                minimum, maximum = level_up_roll_range
+                                if not minimum <= displayed_roll <= maximum:
+                                    displayed_roll = 0
                         elif screen.level_up_spin_clicked(x, y) and level_up_stat:
                             if level_up_spinning:
-                                stop_level_up(time.monotonic())
+                                stop_level_up()
                             else:
                                 level_up_spinning = True
-                                level_up_spin_started_at = time.monotonic()
+                                displayed_roll = 0
                     elif mode == "relic_replace":
                         if screen.relic_replace_cancel_clicked(x, y):
                             pending_relic_offer = None
@@ -649,12 +649,16 @@ def main() -> None:
                     None,
                 )
                 if hero:
-                    display_roll = roulette_number(now) if level_up_spinning else 0
+                    if level_up_spinning and (displayed_roll == 0 or now >= next_roll_at):
+                        minimum, maximum = level_up_roll_range
+                        choices = [n for n in range(minimum, maximum + 1) if n != displayed_roll]
+                        displayed_roll = random.choice(choices) if choices else minimum
+                        next_roll_at = now + 1 / 13
                     screen.draw_level_up(
                         hero,
                         level_up_stat,
                         level_up_spinning,
-                        display_roll,
+                        displayed_roll if level_up_spinning else 0,
                         level_up_roll_range,
                         coins,
                     )
