@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from campaign_economy import SHOP_REROLL_STEP, ShopOffer, adjusted_price, make_shop_offers, shop_heal_amount
+from campaign_economy import (
+    SHOP_REROLL_STEP, ShopOffer, adjusted_price, make_shop_offers, party_heal_offer, revive_hp, shop_heal_amount,
+)
 from cards import SkillCard, starter_deck
 from relics import MAX_RELICS, RELIC_BY_ID
 from units import PlayerCharacter, create_party
@@ -57,6 +59,8 @@ class ShopSession:
         party: list[PlayerCharacter],
         relic_ids: list[str],
         decks: dict[str, list[SkillCard]],
+        *,
+        revive_target_id: str | None = None,
     ) -> ShopAction:
         if not 0 <= offer_index < len(self.offers):
             return ShopAction("none", coins)
@@ -91,6 +95,22 @@ class ShopSession:
             self.notice = f"{RELIC_BY_ID[offer.item_id].name}을(를) 획득했습니다."
             self.refresh_prices(relic_ids)
             return ShopAction("relic", coins, offer.item_id)
+
+        if offer.category == "revive":
+            fallen = [hero for hero in party if not hero.alive]
+            if fallen and revive_target_id is None:
+                return ShopAction("select_revive_target", coins)
+            target = next((hero for hero in fallen if hero.unit_id == revive_target_id), None)
+            if target is None:
+                return ShopAction("none", coins)
+            target.hp = revive_hp(target)
+            target.alive = True
+            offer.sold = True
+            for index, other in enumerate(self.offers):
+                if other.category == "heal" and not other.available and not other.sold:
+                    self.offers[index] = party_heal_offer(party, "merchant_scale" in relic_ids)
+            self.notice = f"{target.name.split(' · ')[0]} 부활 · HP {target.hp}/{target.max_hp}"
+            return ShopAction("revived", coins - offer.price, target.unit_id)
 
         if offer.category == "heal":
             coins -= offer.price

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from time import monotonic
 
 from campaign import FloorOne, FloorTwo, MapNode
-from campaign_economy import ShopOffer, shop_heal_amount
+from campaign_economy import ShopOffer, revive_hp, shop_heal_amount
 from cards import MAX_DECK_SIZE, PLAYER_CARD_DAMAGE_SCALE, SkillCard, starter_deck
 from noticeboard import Noticeboard
 from relics import MAX_RELICS, RELIC_BY_ID
@@ -82,6 +82,8 @@ class CampaignScreen(BattleScreen):
         self.coin_icon = p2d.load_image(str(shop_art / "coin1.png"))
         self.shop_counter = p2d.load_image(str(shop_art / "counter.png"))
         self.shop_potion = p2d.load_image(str(shop_art / "potion.png"))
+        self.shop_revive = p2d.load_image(str(shop_art / "revive.png"))
+        self.revive_cancel_rect = (610, 195, 830, 250)
         self.shop_offer_rects: list[tuple[int, int, int, int] | None] = []
         self.shop_reroll_rect = (902, 91, 1130, 170)
         self.shop_leave_rect = (1150, 91, 1385, 170)
@@ -700,7 +702,7 @@ class CampaignScreen(BattleScreen):
             self.text(center_x, center_y, label, 22, color, centered=True)
 
     def _draw_shop_offer(self, x: int, offer: ShopOffer, party: list[PlayerCharacter], coins: int, hovered: bool) -> None:
-        category = {"recruit": "영입", "upgrade": "강화", "relic": "유물", "heal": "회복"}[offer.category]
+        category = {"recruit": "영입", "upgrade": "강화", "relic": "유물", "heal": "회복", "revive": "부활"}[offer.category]
         title, description = offer.title, offer.description
         sprite = None
         max_height = 264
@@ -718,6 +720,8 @@ class CampaignScreen(BattleScreen):
             sprite = self.relic_icons.get(offer.item_id)
         elif offer.category == "heal":
             sprite = self.shop_potion
+        elif offer.category == "revive":
+            sprite = self.shop_revive
         if sprite:
             scale = min(300 / sprite.w, max_height / sprite.h)
             w, h = round(sprite.w * scale), round(sprite.h * scale)
@@ -745,6 +749,33 @@ class CampaignScreen(BattleScreen):
             action = f"{offer.price} · {verb}"
         self._shop_button(button, action, enabled, highlighted=hovered, show_coin=offer.available and not offer.sold)
         self.shop_offer_rects.append(button if enabled else None)
+
+    @staticmethod
+    def _revive_choices(party: list[PlayerCharacter]):
+        for index, hero in enumerate(member for member in party if not member.alive):
+            top = 653 - index * 83
+            yield hero, (470, top - 66, 970, top)
+
+    def draw_revive_targets(self, party: list[PlayerCharacter], price: int) -> None:
+        p2d.clear_canvas()
+        self.shop_counter.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        self.panel(415, 164, 610, 646, INK, BRASS)
+        self.text(720, 750, "부활할 아군 선택", 30, TEXT, centered=True)
+        self._draw_coin_label(720, 699, f"{price} · 선택 시 부활", 19, GOLD)
+        for hero, bounds in self._revive_choices(party):
+            x, y, _, top = bounds
+            center_y = (y + top) // 2
+            self._shop_button(bounds, hero.name.split(" · ")[0], True)
+            self._draw_face_crop(self.portraits[hero.unit_id], ALLY_FACE_CROPS[hero.unit_id], x + 46, center_y, 60, 45)
+            self.text(866, center_y, f"HP {revive_hp(hero)}/{hero.max_hp}", 17, MINT, centered=True)
+        self._shop_button(self.revive_cancel_rect, "취소", True)
+        p2d.update_canvas()
+
+    def revive_target_at(self, party: list[PlayerCharacter], x: int, y: int) -> str | None:
+        return next((hero.unit_id for hero, bounds in self._revive_choices(party) if self._inside(x, y, bounds)), None)
+
+    def revive_cancel_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.revive_cancel_rect)
 
     def _draw_shop_party_hp(self, party: list[PlayerCharacter], preview_heal: bool) -> None:
         self.text(56, 191, "파티 체력", 21, GOLD)

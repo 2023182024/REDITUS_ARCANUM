@@ -14,6 +14,7 @@ STARTING_COINS = 25
 COIN_REWARDS = {"battle": 30, "elite": 55, "boss": 75}
 RELIC_PRICE = 70
 PARTY_HEAL_PRICE = 45
+REVIVE_PRICE = 50
 PARTY_HEAL_RATIO = 0.35
 SHOP_REROLL_STEP = 10
 
@@ -38,6 +39,19 @@ def shop_heal_amount(hero: PlayerCharacter) -> int:
     if not hero.alive or hero.hp >= hero.max_hp:
         return 0
     return min(hero.max_hp - hero.hp, max(1, round(hero.max_hp * PARTY_HEAL_RATIO)))
+
+
+def revive_hp(hero: PlayerCharacter) -> int:
+    return (hero.max_hp + 1) // 2
+
+
+def party_heal_offer(party: list[PlayerCharacter], discount: bool) -> ShopOffer:
+    if any(shop_heal_amount(hero) for hero in party):
+        return ShopOffer(
+            "heal", "party", "아군 회복", "생존 중인 아군 모두 최대 체력의 35% 회복",
+            adjusted_price(PARTY_HEAL_PRICE, discount), base_price=PARTY_HEAL_PRICE,
+        )
+    return ShopOffer("heal", "party", "아군 회복", "회복할 아군이 없습니다.", 0, False)
 
 
 def recruit_price(party_size: int, discount: bool = False) -> int:
@@ -108,18 +122,10 @@ def make_shop_offers(
     else:
         relic_offer = ShopOffer("relic", None, "유물 구입", "새로 획득할 유물이 없습니다.", 0, False)
 
-    if any(shop_heal_amount(hero) for hero in party):
-        heal_offer = ShopOffer(
-            "heal",
-            "party",
-            "아군 회복",
-            "생존 중인 아군 모두 최대 체력의 35% 회복",
-            adjusted_price(PARTY_HEAL_PRICE, discount),
-            base_price=PARTY_HEAL_PRICE,
-        )
-    else:
-        heal_offer = ShopOffer("heal", "party", "아군 회복", "회복할 아군이 없습니다.", 0, False)
-
-    return random_source.sample(
-        [recruit_offer, upgrade_offer, relic_offer, heal_offer], 3
-    )
+    pool = [recruit_offer, upgrade_offer, relic_offer, party_heal_offer(party, discount)]
+    if any(not hero.alive for hero in party):
+        pool.append(ShopOffer(
+            "revive", "party", "부활약", "쓰러진 아군 한 명을 최대 체력의 50%로 부활",
+            adjusted_price(REVIVE_PRICE, discount), base_price=REVIVE_PRICE,
+        ))
+    return random_source.sample(pool, 3)

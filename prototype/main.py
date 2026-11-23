@@ -60,6 +60,7 @@ def main() -> None:
         relic_ids: list[str] = []
         campaign_roster: list[PlayerCharacter] = []
         shop = ShopSession()
+        revive_offer_index: int | None = None
         pending_relic_offer: ShopOffer | None = None
         level_up_character_id: str | None = None
         level_up_stat: str | None = None
@@ -349,6 +350,9 @@ def main() -> None:
                             screen.handle_key(battle, event.key)
                         elif mode == "shop":
                             leave_shop()
+                        elif mode == "revive_target":
+                            revive_offer_index = None
+                            mode = "shop"
                         elif mode == "card_replace":
                             if has_reward_recipient_with_room():
                                 pending_reward_target_id = None
@@ -563,6 +567,23 @@ def main() -> None:
                                 elif purchase.kind == "replace_relic" and purchase.offer:
                                     pending_relic_offer = purchase.offer
                                     mode = "relic_replace"
+                                elif purchase.kind == "select_revive_target":
+                                    revive_offer_index = offer_index
+                                    mode = "revive_target"
+                    elif mode == "revive_target" and revive_offer_index is not None:
+                        if screen.revive_cancel_clicked(x, y):
+                            revive_offer_index = None
+                            mode = "shop"
+                        else:
+                            target_id = screen.revive_target_at(campaign_roster, x, y)
+                            if target_id is not None:
+                                purchase = shop.purchase(
+                                    revive_offer_index, coins, campaign_roster, relic_ids, campaign_decks,
+                                    revive_target_id=target_id,
+                                )
+                                coins = purchase.coins
+                                revive_offer_index = None
+                                mode = "shop"
                     elif mode == "level_up":
                         selected_stat = screen.level_up_stat_at(x, y)
                         if selected_stat:
@@ -640,6 +661,8 @@ def main() -> None:
                     shop.notice,
                     floor_number=floor_map.floor_number,
                 )
+            elif mode == "revive_target" and revive_offer_index is not None:
+                screen.draw_revive_targets(campaign_roster, shop.offers[revive_offer_index].price)
             elif mode == "level_up_result" and level_up_result:
                 hero_name, stat_name, roll, before, after = level_up_result
                 screen.draw_level_up_result(hero_name, stat_name, roll, before, after)
