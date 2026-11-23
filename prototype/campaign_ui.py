@@ -378,7 +378,7 @@ class CampaignScreen(BattleScreen):
             self._draw_card_illustration(
                 character_id, card, center_x, center_y, card_width, card_height
             )
-            self.text(center_x, card_y + card_height - 22 * content_scale, card.name, round(13 * content_scale), GOLD, centered=True)
+            self._draw_card_title(center_x, card_y + card_height - 22 * content_scale, card, round(13 * content_scale), GOLD)
             lines = self._card_description_lines(card)
             description_y = card_y + (58 if len(lines) > 1 else 51) * content_scale
             for line_index, line in enumerate(lines):

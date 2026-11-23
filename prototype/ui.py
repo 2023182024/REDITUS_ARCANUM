@@ -593,8 +593,16 @@ class BattleScreen:
             return
         art_width = round(draw_w * 0.88)
         art_height = round(draw_h * 0.46)
-        art_center_y = visual_bottom + draw_h * 0.58
+        art_center_y = visual_bottom + draw_h * 0.61
         self.image(illustration, center_x, art_center_y, art_width, art_height)
+
+    def _draw_card_title(
+        self, x: float, y: float, card: SkillCard, size: int, color: tuple[int, int, int],
+    ) -> None:
+        if not card.source_enemy_id:
+            stroke = self._text_image(card.name, INK, size, outline=1)
+            stroke.draw(x * SCALE_X, y * SCALE_Y)
+        self.text(x, y, card.name, size, color, centered=True)
 
     def _draw_skill_card_face(
         self,
@@ -617,13 +625,12 @@ class BattleScreen:
         self._draw_card_illustration(hero.unit_id, card, center_x, center_y, draw_w, draw_h)
         content_scale = visual_scale * CARD_LAYOUT_SCALE
         visual_bottom = center_y - draw_h / 2
-        self.text(
+        self._draw_card_title(
             center_x,
             visual_bottom + draw_h - 22 * content_scale,
-            card.name,
+            card,
             max(10, round(14 * content_scale)),
             hero.accent,
-            centered=True,
         )
         description_lines = self._card_description_lines(card)
         description_start_y = visual_bottom + (58 if len(description_lines) > 1 else 51) * content_scale
@@ -1427,13 +1434,12 @@ class BattleScreen:
             if progress >= 0.82 and visual_scale >= 0.65:
                 title_color = GOLD if focused else hero.accent
                 visual_bottom = center_y - draw_h / 2
-                self.text(
+                self._draw_card_title(
                     center_x,
                     visual_bottom + draw_h - 22 * content_scale,
-                    card.name,
+                    card,
                     max(10, round(14 * content_scale)),
                     title_color,
-                    centered=True,
                 )
                 description_lines = self._card_description_lines(card)
                 description_start_y = visual_bottom + (58 if len(description_lines) > 1 else 51) * content_scale
