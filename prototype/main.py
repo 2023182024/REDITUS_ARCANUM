@@ -72,6 +72,55 @@ def main() -> None:
         last_coin_reward = 0
         reward_coins_paid = False
         running = True
+        debug_shift_keys: set[int] = set()
+
+        def reset_campaign() -> None:
+            nonlocal departure_started_at, selected_character_id, floor_map, battle, active_node_id
+            nonlocal map_scroll_y, map_notice, map_notice_until, coins, reward_coins_paid
+            screen.close_deck_preview()
+            departure_started_at = None
+            selected_character_id = None
+            floor_map = None
+            battle = None
+            active_node_id = None
+            map_scroll_y = 0
+            map_notice = ""
+            map_notice_until = 0.0
+            campaign_decks.clear()
+            campaign_roster.clear()
+            relic_ids.clear()
+            coins = STARTING_COINS
+            shop.reset()
+            reward_coins_paid = False
+
+        def handle_debug_shortcut(event) -> bool:
+            """Temporary shortcut for testing floor three with a full party."""
+            nonlocal mode, selected_character_id, floor_map, map_notice, map_notice_until
+            if event.type not in (p2d.SDL_KEYDOWN, p2d.SDL_KEYUP):
+                return False
+            if event.key in (p2d.SDLK_LSHIFT, p2d.SDLK_RSHIFT):
+                if event.type == p2d.SDL_KEYDOWN:
+                    debug_shift_keys.add(event.key)
+                else:
+                    debug_shift_keys.discard(event.key)
+                return False
+            if (
+                mode != "title" or event.type != p2d.SDL_KEYDOWN
+                or event.key not in (p2d.SDLK_RETURN, p2d.SDLK_KP_ENTER)
+                or not (debug_shift_keys or p2d.SDL_GetModState() & p2d.KMOD_SHIFT)
+            ):
+                return False
+
+            reset_campaign()
+            character_ids = list(CHARACTER_DATA)
+            selected_character_id = character_ids[0]
+            campaign_decks.update({hero_id: starter_deck(hero_id) for hero_id in character_ids})
+            campaign_roster.extend(create_party(character_ids, campaign_decks))
+            floor_map = FloorThree()
+            mode = "map"
+            map_notice = "디버그 · 4인 파티로 3층에 진입했습니다."
+            map_notice_until = time.monotonic() + 4.0
+            return True
 
         def has_reward_recipient_with_room() -> bool:
             return any(
@@ -346,6 +395,8 @@ def main() -> None:
         while running:
             frame_start = time.monotonic()
             for event in p2d.get_events():
+                if handle_debug_shortcut(event):
+                    continue
                 if event.type == p2d.SDL_QUIT:
                     running = False
                 elif mode == "select" and departure_started_at is not None:
@@ -450,15 +501,7 @@ def main() -> None:
                     y = round((HEIGHT - event.y) / SCALE_Y)
                     if mode == "title" and screen.title_start_clicked(x, y):
                         offers = random.sample(list(CHARACTER_DATA), 2)
-                        screen.close_deck_preview()
-                        departure_started_at = None
-                        selected_character_id = None
-                        campaign_decks.clear()
-                        campaign_roster.clear()
-                        relic_ids.clear()
-                        coins = STARTING_COINS
-                        shop.reset()
-                        reward_coins_paid = False
+                        reset_campaign()
                         mode = "select"
                     elif mode == "select":
                         if screen.deck_preview_character_id:
