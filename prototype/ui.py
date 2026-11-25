@@ -31,6 +31,7 @@ CARD_POSITIONS = tuple(
 )
 REST_RECT = (625 + HAND_OFFSET_X, 10, 625 + HAND_OFFSET_X + CARD_W, 10 + CARD_H)
 ENEMY_POSITIONS = ((1270, 585), (1270, 335))
+TWIN_GUARD_POSITIONS = ((1270, 650), (1270, 312))
 ENEMY_FOOT_OFFSET = 72
 ELITE_BOSS_Y_OFFSET = 48
 PARTY_POSITIONS = ((230, 690), (230, 510), (230, 330), (230, 150))
@@ -94,14 +95,14 @@ ENEMY_FACE_CROPS = {
     "rune_reaper": (201, 92, 152, 107),
     "frost_champion": (248, 40, 168, 118),
     "veil_archivist": (221, 51, 158, 111),
-    "spade": (95, 24, 130, 132),
-    "diamond": (96, 30, 128, 142),
-    "heart": (91, 34, 138, 130),
-    "clover": (88, 24, 144, 144),
-    "pawn": (98, 25, 124, 140),
-    "twin_guard": (91, 32, 138, 134),
-    "barrel_jester": (84, 34, 152, 141),
-    "oracle_clock": (85, 35, 150, 150),
+    "spade": (186, 8, 144, 135),
+    "diamond": (105, 2, 102, 125),
+    "heart": (55, 8, 113, 120),
+    "clover": (108, 4, 153, 160),
+    "pawn": (186, 5, 163, 171),
+    "twin_guard": (88, 4, 95, 104),
+    "barrel_jester": (113, 3, 194, 131),
+    "oracle_clock": (94, 4, 129, 120),
 }
 
 CARD_ILLUSTRATION_FILES = {
@@ -1625,6 +1626,8 @@ class BattleScreen:
     def _enemy_position(self, battle: Battle, enemy: Enemy) -> tuple[int, int]:
         index = battle.enemies.index(enemy)
         positions = ((1270, 728), (1270, 485), (1270, 244)) if len(battle.enemies) == 3 else ENEMY_POSITIONS
+        if battle.encounter_id == "floor3_twins":
+            positions = TWIN_GUARD_POSITIONS
         x, y = positions[index]
         sprite = self.enemy_sprites[enemy.sprite_id]
         if sprite.size_multiplier > 1:
