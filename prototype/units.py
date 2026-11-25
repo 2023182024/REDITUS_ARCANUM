@@ -200,6 +200,16 @@ FLOOR_THREE_ENCOUNTERS = {
 }
 
 
+def _scale_returning_enemies(enemies: list[Enemy], origin_floor: int) -> list[Enemy]:
+    multiplier = {1: 3, 2: 2}[origin_floor]
+    for enemy in enemies:
+        enemy.hp *= multiplier
+        enemy.max_hp *= multiplier
+        enemy.attack *= multiplier
+        enemy.speed *= multiplier
+    return enemies
+
+
 def create_enemies(encounter_id: str = "corridor") -> list[Enemy]:
     if encounter_id in FLOOR_THREE_ENCOUNTERS:
         enemies = []
@@ -218,27 +228,24 @@ def create_enemies(encounter_id: str = "corridor") -> list[Enemy]:
             ))
         return enemies
     if encounter_id == "floor3_archive":
-        return create_enemies("floor2_battle_a") + create_enemies("floor2_battle_c")[1:]
+        enemies = create_enemies("floor2_battle_a") + create_enemies("floor2_battle_c")[1:]
+        return _scale_returning_enemies(enemies, origin_floor=2)
     if encounter_id == "floor3_ash":
         first, second = create_enemies("corridor")
         third = create_enemies("corridor")[1]
         third.archetype = third.unit_id
         third.unit_id += "_2"
         third.name += " Ⅱ"
-        return [first, second, third]
+        return _scale_returning_enemies([first, second, third], origin_floor=1)
     if encounter_id in ("floor3_rematch_1", "floor3_rematch_2"):
-        candidates, multiplier = (
-            (("floor1_elite", "floor1_boss"), 3) if encounter_id == "floor3_rematch_1" else
+        candidates, origin_floor = (
+            (("floor1_elite", "floor1_boss"), 1) if encounter_id == "floor3_rematch_1" else
             (("floor2_elite_a", "floor2_elite_b", "floor2_elite_c", "floor2_boss"), 2)
         )
         enemy = create_enemies(random.choice(candidates))[0]
-        enemy.hp *= multiplier
-        enemy.max_hp *= multiplier
-        enemy.attack *= multiplier
-        enemy.speed *= multiplier
         enemy.statuses.stun_immune = True
         enemy.actions_per_round = 2
-        return [enemy]
+        return _scale_returning_enemies([enemy], origin_floor)
 
     floor_two_encounters = {
         "floor2_battle_a": [
