@@ -11,6 +11,7 @@ class StatusEffect:
     turns: int = 1
     amount: float = 0
     hits: int = 0
+    target_id: str | None = None
 
     @property
     def label(self) -> str:
@@ -21,11 +22,15 @@ class StatusEffect:
             "stun": "기절",
             "vulnerable": "취약",
             "rest_lock": "강박",
+            "blind": "맹목",
+            "time_stop": "시간 정지",
         }[self.key]
 
     @property
     def badge_text(self) -> str:
-        if self.key in ("bleed", "slow", "rest_lock"):
+        if self.key == "time_stop":
+            return f"{self.label} 1턴"
+        if self.key in ("bleed", "slow", "rest_lock", "blind"):
             return f"{self.label} {self.turns}턴"
         if self.key == "vulnerable":
             return f"{self.label} {self.hits}회"
@@ -39,6 +44,8 @@ class StatusEffect:
             "stun": "다음 행동 불가",
             "vulnerable": f"+{int(self.amount * 100)}% · {self.hits}회",
             "rest_lock": f"휴식 불가 · {self.turns}T",
+            "blind": f"지정된 상대만 공격 · {self.turns}T",
+            "time_stop": "다음 턴 속도 1",
         }
         return f"{self.label} {details[self.key]}"
 
@@ -56,13 +63,15 @@ class StatusCollection:
     def has(self, key: str) -> bool:
         return key in self.effects
 
-    def apply(self, key: str, turns: int = 1, amount: float = 0, hits: int = 0) -> bool:
+    def apply(self, key: str, turns: int = 1, amount: float = 0, hits: int = 0, *, target_id: str | None = None) -> bool:
         if key == "stun" and self.stun_immune:
             return False
         old = self.effects.get(key)
         if key == "bleed" and old:
             old.amount += amount
             old.turns = max(old.turns, turns)
+        elif key == "blind":
+            self.effects[key] = StatusEffect(key, turns=turns, target_id=target_id)
         elif key == "vulnerable":
             self.effects[key] = StatusEffect(key, turns=1, amount=amount, hits=max(1, hits))
         elif old:
@@ -91,7 +100,7 @@ class StatusCollection:
         """Apply end-of-round effects and age the effects with durations."""
         bleed_damage = 0
         removed: list[str] = []
-        for key in ("bleed", "slow", "rest_lock"):
+        for key in ("bleed", "slow", "rest_lock", "blind", "time_stop"):
             effect = self.effects.get(key)
             if not effect:
                 continue

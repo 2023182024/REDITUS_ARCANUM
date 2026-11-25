@@ -9,7 +9,7 @@ from pathlib import Path
 import pico2d as p2d
 
 from battle import Battle
-from campaign import FloorOne, FloorTwo
+from campaign import FloorOne, FloorThree, FloorTwo
 from campaign_economy import STARTING_COINS, ShopOffer, victory_coins
 from cards import MAX_DECK_SIZE, SkillCard, enemy_skills, player_reward_card, starter_deck
 from campaign_ui import CampaignScreen, MapPan
@@ -214,7 +214,8 @@ def main() -> None:
             if floor_map is None:
                 return
             active_node_id = node_id
-            reward_kind = random.choices(
+            starred = floor_map.nodes[node_id].starred
+            reward_kind = "card" if starred else random.choices(
                 ("card", "relic", "character"), weights=(75, 15, 10), k=1
             )[0]
             last_coin_reward = 0
@@ -248,7 +249,9 @@ def main() -> None:
             reward_options = [
                 (source_name, skill)
                 for source_name, enemy_id in floor_map.reward_sources
+                if not starred or enemy_id in ("twin_guard", "barrel_jester", "oracle_clock")
                 for skill in enemy_skills(enemy_id)
+                if skill.rewardable
             ]
             random.shuffle(reward_options)
             reward_options = reward_options[:3]
@@ -263,7 +266,15 @@ def main() -> None:
         def enter_map_node(node_id: str) -> None:
             nonlocal active_node_id, battle, campaign_roster, mode, pending_relic_offer
             nonlocal return_to_map_at, defeat_return_at, reward_coins_paid
+            nonlocal map_notice, map_notice_until
             node = floor_map.nodes[node_id]
+            if node.kind == "pass":
+                floor_map.complete_node(node_id)
+                return
+            if node.kind == "boss" and floor_map.floor_number == 3:
+                map_notice = "기계 백조의 방은 아직 봉인되어 있습니다."
+                map_notice_until = time.monotonic() + 4.0
+                return
             if node.kind in ("shop", "reward") and not campaign_roster:
                 campaign_roster = create_party([selected_character_id], campaign_decks)
             if node.kind == "shop":
@@ -497,14 +508,14 @@ def main() -> None:
                                 elif node_id:
                                     enter_map_node(node_id)
                     elif mode == "complete" and screen.floor_complete_clicked(x, y):
-                        if floor_map and floor_map.floor_number == 1:
-                            floor_map = FloorTwo()
+                        if floor_map and floor_map.floor_number < 3:
+                            floor_map = FloorTwo() if floor_map.floor_number == 1 else FloorThree()
                             map_scroll_y = 0
                             for hero in campaign_roster:
                                 hero.hp = hero.max_hp
                                 hero.alive = True
                             mode = "map"
-                            map_notice = "2층 · 망각의 서고에 진입했습니다."
+                            map_notice = f"{floor_map.floor_title}에 진입했습니다."
                             map_notice_until = time.monotonic() + 4.0
                         else:
                             mode = "title"
@@ -730,12 +741,14 @@ def main() -> None:
                             reward_coins_paid = True
                     elif now >= return_to_map_at:
                         reward_character_id = selected_character_id
-                        reward_options = [
-                            (enemy.name, skill)
-                            for enemy in battle.enemies
-                            if not enemy.alive
-                            for skill in enemy.skills
-                        ]
+                        reward_options = []
+                        seen_skills = set()
+                        for enemy in battle.enemies:
+                            for skill in enemy.skills:
+                                key = (skill.source_enemy_id, skill.name)
+                                if not enemy.alive and skill.rewardable and key not in seen_skills:
+                                    seen_skills.add(key)
+                                    reward_options.append((enemy.name, skill))
                         reward_cursor = -1
                         reward_stage = "card"
                         reward_character_cursor = -1
@@ -745,12 +758,16 @@ def main() -> None:
                         return_to_map_at = None
             elif mode == "reward" and reward_character_id:
                 if reward_stage == "card":
+                    title = "전투 승리 · 스킬 보상" if battle else "스테이지 보상"
+                    if not battle and floor_map and floor_map.nodes[active_node_id].starred:
+                        title = "보상 ☆ · 정예 스킬"
                     screen.draw_reward_choice(
                         reward_character_id,
                         reward_options,
                         reward_cursor,
                         coins,
                         floor_map.floor_number if floor_map else 1,
+                        title=title,
                     )
                 elif pending_reward_card and pending_reward_source:
                     screen.draw_reward_character_choice(

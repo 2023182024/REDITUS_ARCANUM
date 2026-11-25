@@ -11,7 +11,7 @@ from pathlib import Path
 import pico2d as p2d
 
 from battle import Battle, TurnEntry
-from cards import SkillCard
+from cards import FLOOR_THREE_SKILLS, SkillCard
 from relics import MAX_RELICS, RELIC_BY_ID
 from unit_sprites import UnitSpritePose, load_unit_sprites
 from units import Combatant, Enemy, PlayerCharacter
@@ -94,6 +94,14 @@ ENEMY_FACE_CROPS = {
     "rune_reaper": (201, 92, 152, 107),
     "frost_champion": (248, 40, 168, 118),
     "veil_archivist": (221, 51, 158, 111),
+    "spade": (95, 24, 130, 132),
+    "diamond": (96, 30, 128, 142),
+    "heart": (91, 34, 138, 130),
+    "clover": (88, 24, 144, 144),
+    "pawn": (98, 25, 124, 140),
+    "twin_guard": (91, 32, 138, 134),
+    "barrel_jester": (84, 34, 152, 141),
+    "oracle_clock": (85, 35, 150, 150),
 }
 
 CARD_ILLUSTRATION_FILES = {
@@ -165,6 +173,9 @@ class BattleScreen:
         self.floor2_battle_background = p2d.load_image(
             str(asset_root / "images" / "backgrounds" / "floor2_battle_background.png")
         )
+        self.floor3_battle_background = p2d.load_image(
+            str(asset_root / "images" / "backgrounds" / "floor3_battle_background.png")
+        )
         self.target_arrow = p2d.load_image(str(asset_root / "images" / "ui" / "target_arrow.png"))
         order_art = asset_root / "images" / "ui" / "turn_order"
         self.order_rail = p2d.load_image(str(order_art / "rail.png"))
@@ -197,8 +208,9 @@ class BattleScreen:
             for path in (asset_root / "images" / "enemies" / rank).glob("*.png"):
                 sprite, self.defeat_sprites[path.stem] = load_unit_sprites(path)
                 scale = min(max_width / sprite.w, max_height / sprite.h)
+                size = 1 if path.stem == "twin_guard" else multiplier
                 self.enemy_sprites[path.stem] = EnemySprite(
-                    sprite, round(sprite.w * scale) * multiplier, round(sprite.h * scale) * multiplier, multiplier,
+                    sprite, round(sprite.w * scale) * size, round(sprite.h * scale) * size, size,
                     trembles_on_defeat=rank in ("elite", "boss"),
                 )
         for character_id in "ABCD":
@@ -373,7 +385,7 @@ class BattleScreen:
         self._sync_selected_card_motion(battle, now)
         self.keyword_tooltips.clear()
         p2d.clear_canvas()
-        background = self.floor2_battle_background if floor_number >= 2 else self.battle_background
+        background = self.battle_background_for_floor(floor_number)
         background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
         self._draw_order(battle, now)
         self._draw_battlefield(battle, now, floor_number)
@@ -387,6 +399,11 @@ class BattleScreen:
         if battle.phase == "round_intro":
             self._draw_round_intro(battle, now)
         p2d.update_canvas()
+
+    def battle_background_for_floor(self, floor_number: int) -> p2d.Image:
+        if floor_number == 3:
+            return self.floor3_battle_background
+        return self.floor2_battle_background if floor_number == 2 else self.battle_background
 
     def _draw_round_intro(self, battle: Battle, now: float) -> None:
         elapsed = now - (battle.round_intro_until - battle.ROUND_INTRO_DURATION)
@@ -414,6 +431,8 @@ class BattleScreen:
             "stun": "다음 행동을 건너뜁니다.",
             "vulnerable": f"다음 피격 피해가 {int(effect.amount * 100)}% 증가하고, 피격 후 해제됩니다.",
             "rest_lock": "휴식할 수 없습니다. 턴 종료 시 턴 수가 1 감소합니다.",
+            "blind": "맹목을 건 상대만 공격할 수 있습니다. 그 상대가 쓰러지면 해제됩니다.",
+            "time_stop": "다음 턴 동안 속도가 1이 됩니다." if effect.turns == 2 else "이번 턴 속도가 1입니다.",
         }
         self.keyword_tooltips.append((rect, title, descriptions[effect.key]))
         return width
@@ -553,7 +572,8 @@ class BattleScreen:
         if card.splash_ratio:
             percent = int(card.splash_ratio * 100)
             return [f"강공 · 피해 {percent}%", f"다른 {other_side} 1명"]
-        return textwrap.wrap(card.description, width=9)[:2] or [card.description]
+        width = 14 if card.source_enemy_id in FLOOR_THREE_SKILLS else 9
+        return textwrap.wrap(card.description, width=width)[:2] or [card.description]
 
     @staticmethod
     def _draw_face_crop(
@@ -731,10 +751,10 @@ class BattleScreen:
             sprite = self.portraits[actor.unit_id]
             crop = ALLY_FACE_CROPS[actor.unit_id]
         else:
-            sprite = self.enemy_sprites[actor.unit_id].image
-            crop = ENEMY_FACE_CROPS[actor.unit_id]
+            sprite = self.enemy_sprites[actor.sprite_id].image
+            crop = ENEMY_FACE_CROPS[actor.sprite_id]
         if not actor.alive:
-            sprite = self.defeat_sprites[actor.unit_id]
+            sprite = self.defeat_sprites[actor.sprite_id if isinstance(actor, Enemy) else actor.unit_id]
         if acted:
             sprite.opacify(0.57)
         try:
@@ -764,6 +784,8 @@ class BattleScreen:
         label = actor.name.split(" · ", 1)[0]
         if entry.actions_this_round > 1:
             label += f" {entry.action_number}/{entry.actions_this_round}"
+        if entry.extra_action:
+            label += " +1"
         name_color = MUTED if acted or not actor.alive else GOLD if active else TEXT
         name_size = 16
         while name_size > 12 and self._text_image(label, name_color, name_size).w > (w - 79) * SCALE_X:
@@ -816,7 +838,7 @@ class BattleScreen:
             self._draw_timing(battle, now)
             if battle.phase == "multi_hit_pause":
                 self._draw_result(battle, now)
-            if battle.phase == "defense_timing":
+            if battle.incoming_target:
                 self._draw_incoming_target_arrow(battle)
         elif battle.phase == "result":
             self._draw_result(battle, now)
@@ -828,7 +850,7 @@ class BattleScreen:
             target = self._focused_enemy(battle)
             if target:
                 target_x, target_y = self._enemy_position(battle, target)
-                sprite = self.enemy_sprites[target.unit_id]
+                sprite = self.enemy_sprites[target.sprite_id]
                 self._draw_target_arrow(target_x - max(100, sprite.half_width + 10), target_y)
 
     def _draw_selected_target_card(self, battle: Battle, now: float) -> None:
@@ -850,7 +872,8 @@ class BattleScreen:
     ) -> bool:
         if not unit.alive:
             pose = self.unit_poses.get(unit.unit_id)
-            return pose is not None and pose.draw_defeat(self.defeat_sprites[unit.unit_id], now, trembles_on_defeat)
+            sprite_id = unit.sprite_id if isinstance(unit, Enemy) else unit.unit_id
+            return pose is not None and pose.draw_defeat(self.defeat_sprites[sprite_id], now, trembles_on_defeat)
 
         scale = min(SCALE_X, SCALE_Y)
         pose = UnitSpritePose(round(x * SCALE_X), round(y * SCALE_Y), round(width * scale), round(height * scale))
@@ -998,7 +1021,7 @@ class BattleScreen:
 
     def _draw_enemy(self, enemy: Enemy, battle: Battle, now: float) -> None:
         x, y = self._enemy_position(battle, enemy)
-        sprite = self.enemy_sprites[enemy.unit_id]
+        sprite = self.enemy_sprites[enemy.sprite_id]
         scale = sprite.size_multiplier
         foot_y = y - sprite.foot_offset
         selected_target = enemy.unit_id == self.target_enemy_id and battle.phase == "player" and battle.selected_card
@@ -1031,6 +1054,9 @@ class BattleScreen:
             chip_y -= 36
         for i, effect in enumerate(enemy.statuses.snapshot()[:2]):
             self._draw_status_chip(x - 61 + i * 91, chip_y, effect, (110, 57, 68))
+        if enemy.alive and enemy.unit_id in battle.promotion_rounds:
+            turns = battle.promotion_rounds[enemy.unit_id] - battle.round
+            self.text(x, foot_y + sprite.height + 12, "자폭 임박" if turns <= 0 else "다음 턴 자폭", 15, CORAL, centered=True)
 
     def _draw_attack_effect(self, battle: Battle, now: float) -> None:
         effect = battle.attack_effect
@@ -1196,7 +1222,7 @@ class BattleScreen:
                     "다른 아군 1명에게",
                 ]
             else:
-                description_lines = textwrap.wrap(skill.description, width=9)[:2] or [skill.description]
+                description_lines = self._card_description_lines(skill, "아군")
             description_start_y = visual_bottom + (68 if len(description_lines) > 2 else 58 if len(description_lines) > 1 else 51) * content_scale
             for line_index, line in enumerate(description_lines):
                 self.text(
@@ -1210,7 +1236,7 @@ class BattleScreen:
             self.text(
                 center_x,
                 visual_bottom + 20 * content_scale,
-                f"×{skill.power:.2f} · {skill.short_effect()}",
+                f"×{skill.power * battle.card_damage_scale:.2f} · {skill.short_effect()}",
                 max(9, round(10 * content_scale)),
                 MINT if skill.status_key else MUTED,
                 centered=True,
@@ -1219,7 +1245,7 @@ class BattleScreen:
         self.image(self.card_frames["enemy"], center_x, center_y, draw_w, draw_h)
 
     def _draw_timing(self, battle: Battle, now: float) -> None:
-        defending = battle.phase == "defense_timing"
+        defending = battle.incoming_skill is not None
         panel_x, panel_y, panel_w, panel_h = TIMING_PANEL_RECT
         self.image_stretched(
             self.timing_ui_sprites["panel"], panel_x, panel_y, panel_w, panel_h
@@ -1230,7 +1256,10 @@ class BattleScreen:
             target = battle.incoming_target.name if battle.incoming_target else "아군"
             self.text(TIMING_CENTER_X, 612, f"{source} · {skill}", 22, CORAL, centered=True)
             self.text(TIMING_CENTER_X, 580, f"{target} 방어 · 입력 성공 시 피해 50% 감소", 15, TEXT, centered=True)
-            if battle.incoming_skill and battle.incoming_skill.splash_ratio:
+            if battle.incoming_skill.hit_count > 1:
+                hit = battle.attack_hit_index + 1
+                self.text(TIMING_CENTER_X, 551, f"방어 {hit}/{battle.incoming_skill.hit_count}", 13, CORAL, centered=True)
+            elif battle.incoming_skill.splash_ratio:
                 self.text(
                     TIMING_CENTER_X,
                     551,
@@ -1309,14 +1338,9 @@ class BattleScreen:
         result_image.opacify(1.0)
 
         units = (*battle.party, *battle.enemies)
-        result_targets = (
-            (battle.result_target_id, battle.result_damage),
-            (battle.result_secondary_target_id, battle.result_secondary_damage),
-        )
-        for target_id, damage in result_targets:
-            target = next((unit for unit in units if unit.unit_id == target_id), None)
-            if not target or target_id is None:
-                continue
+        primary = next((unit for unit in units if unit.unit_id == battle.result_target_id), None)
+        result_targets = [(primary, battle.result_damage)] if primary else []
+        for target, damage in result_targets + battle.result_extra_hits:
             x, y = self._unit_position(battle, target)
             number_image = self._text_image(
                 "0" if damage == 0 else f"-{damage}",
@@ -1332,7 +1356,7 @@ class BattleScreen:
                 number_image.h,
             )
             number_image.opacify(1.0)
-            if battle.result_stun_blocked and target_id == battle.result_target_id:
+            if battle.result_stun_blocked and target is primary:
                 for color, outline in ((INK, 2), (GOLD, 0)):
                     label = self._text_image(STUN_IMMUNITY_LABEL, color, 24, bold=True, outline=outline)
                     label.opacify(opacity)
@@ -1360,6 +1384,10 @@ class BattleScreen:
             self.action_cursor = action_indices[0]
         hand_center_x = (CARD_POSITIONS[0][0] + REST_RECT[2]) / 2
         prompt = "공격할 적을 선택하세요" if selecting_target else "사용할 스킬을 선택하세요"
+        if selecting_target and hero.statuses.has("blind"):
+            target = self._focused_enemy(battle)
+            if target and hero.statuses.has("blind"):
+                prompt = f"맹목 · {target.name}만 공격 가능"
         self.text(hand_center_x, 773, f"{hero.name} · {prompt}", 14, hero.accent, centered=True)
         hero_index = battle.party.index(hero)
         hero_x, hero_y = PARTY_POSITIONS[min(hero_index, len(PARTY_POSITIONS) - 1)]
@@ -1588,7 +1616,7 @@ class BattleScreen:
         return current >= last_card_start + CARD_ANIMATION_DURATION
 
     def _enemy_half_width(self, enemy: Enemy) -> int:
-        sprite = self.enemy_sprites[enemy.unit_id]
+        sprite = self.enemy_sprites[enemy.sprite_id]
         if sprite.size_multiplier == 1:
             return max(110, sprite.half_width)
         name = self._text_image(enemy.name, TEXT, 18 * sprite.size_multiplier)
@@ -1596,8 +1624,9 @@ class BattleScreen:
 
     def _enemy_position(self, battle: Battle, enemy: Enemy) -> tuple[int, int]:
         index = battle.enemies.index(enemy)
-        x, y = ENEMY_POSITIONS[min(index, len(ENEMY_POSITIONS) - 1)]
-        sprite = self.enemy_sprites[enemy.unit_id]
+        positions = ((1270, 728), (1270, 485), (1270, 244)) if len(battle.enemies) == 3 else ENEMY_POSITIONS
+        x, y = positions[index]
+        sprite = self.enemy_sprites[enemy.sprite_id]
         if sprite.size_multiplier > 1:
             _, bottom, right, top = BATTLEFIELD
             x = min(x, right - 16 - self._enemy_half_width(enemy))
@@ -1605,19 +1634,19 @@ class BattleScreen:
         return x, y
 
     def _nearest_enemy(self, battle: Battle, x: int, y: int) -> Enemy | None:
-        if not battle.living_enemies:
-            return None
+        living = battle.attack_targets(battle.active) if battle.active else battle.living_enemies
         return min(
-            battle.living_enemies,
+            living,
             key=lambda enemy: (
                 (self._enemy_position(battle, enemy)[0] - x) ** 2
                 + (self._enemy_position(battle, enemy)[1] - y) ** 2
             ),
+            default=None,
         )
 
     def _inside_enemy_area(self, battle: Battle, enemy: Enemy, x: int, y: int) -> bool:
         enemy_x, enemy_y = self._enemy_position(battle, enemy)
-        sprite = self.enemy_sprites[enemy.unit_id]
+        sprite = self.enemy_sprites[enemy.sprite_id]
         foot_y = enemy_y - sprite.foot_offset
         top = max(enemy_y + 85, foot_y + sprite.height)
         half_width = self._enemy_half_width(enemy)
@@ -1642,7 +1671,7 @@ class BattleScreen:
             self.target_enemy_id = battle.living_enemies[0].unit_id
 
     def _focused_enemy(self, battle: Battle) -> Enemy | None:
-        living = battle.living_enemies
+        living = battle.attack_targets(battle.active) if battle.active else battle.living_enemies
         if not living:
             return None
         for enemy in living:
@@ -1685,7 +1714,7 @@ class BattleScreen:
             return
 
         if battle.selected_card:
-            living = battle.living_enemies
+            living = battle.attack_targets(battle.active)
             if not living:
                 return
             focused = self._focused_enemy(battle)

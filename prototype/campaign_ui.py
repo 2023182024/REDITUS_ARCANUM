@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import textwrap
 from dataclasses import dataclass
+from random import Random
 from time import monotonic
 
 from campaign import FloorOne, FloorTwo, MapNode
@@ -23,7 +24,7 @@ import pico2d as p2d
 # Cell order in the three-column atlas, read from the top left.
 MAP_SEALS = {
     "start": (0, "시작"), "battle": (1, "전투"), "elite": (2, "정예"),
-    "shop": (3, "상점"), "reward": (4, "보상"), "boss": (5, "층 보스"),
+    "shop": (3, "상점"), "reward": (4, "보상"), "boss": (5, "층 보스"), "pass": (0, "통과"),
 }
 SEPIA = (66, 42, 27)
 BRASS = (166, 121, 57)
@@ -164,9 +165,13 @@ class CampaignScreen(BattleScreen):
         renderer = p2d.pico2d.renderer
         p2d.SDL_RenderSetClipRect(renderer, clip)
         try:
+            if floor_map.floor_number == 3:
+                self._draw_boss_region(floor_map.nodes["boss3"].y - scroll_y)
             for source_id, target_id in floor_map.edges:
                 source, target = floor_map.nodes[source_id], floor_map.nodes[target_id]
                 color = SEPIA if source.cleared or target.unlocked else (134, 105, 76)
+                if target_id == "boss3":
+                    color = BRASS
                 self.line(self._map_node_x(source), source.y - scroll_y,
                           self._map_node_x(target), target.y - scroll_y, color)
             for node in floor_map.nodes.values():
@@ -190,6 +195,34 @@ class CampaignScreen(BattleScreen):
         else:
             self._draw_keyword_tooltip()
         p2d.update_canvas()
+
+    def _draw_boss_region(self, boss_y: int) -> None:
+        left, bottom, right, top = self.map_viewport
+        left += 68
+        right -= 68
+        lower_edge = boss_y - 112
+        if lower_edge - 24 >= top:
+            return
+        # Keep the torn edge and stars in the same place while the map scrolls.
+        rng = Random(37)
+        step = 18
+        jagged = [rng.randint(-24, 24) for _ in range((right - left) // step + 2)]
+        for offset in range(0, right - left, 2):
+            index, rest = divmod(offset, step)
+            edge = lower_edge + round((jagged[index] * (step - rest) + jagged[index + 1] * rest) / step)
+            if edge < top:
+                x = left + offset
+                self.rect(x, max(bottom, edge), 2, top - max(bottom, edge), (12, 11, 22))
+                if edge >= bottom:
+                    self.rect(x, edge - 3, 2, 3, (77, 58, 72))
+        for _ in range(80):
+            x = rng.randint(left + 12, right - 18)
+            y = lower_edge + rng.randint(29, 365)
+            size = rng.choice((1, 1, 2, 4))
+            if bottom <= y <= top:
+                self.line(x - size, y, x + size, y, (186, 170, 206))
+                if size > 1:
+                    self.line(x, y - size, x, y + size, (186, 170, 206))
 
     def _draw_route_panel(
         self,
@@ -225,7 +258,7 @@ class CampaignScreen(BattleScreen):
                 self.rect(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], BRASS, filled=False)
                 self.text(rect[0] + 64, rect[1] + 81, "◇", 24, BRASS, centered=True)
                 self.text(rect[0] + 158, rect[1] + 95, "영입 대기 슬롯", 11, MUTED)
-        self.text(58, 87, f"층 진행  {floor_number} / 2", 13, GOLD)
+        self.text(58, 87, f"층 진행  {floor_number} / 3", 13, GOLD)
 
     def map_is_open(self, floor_map: FloorOne | FloorTwo) -> bool:
         return self._displayed_floor is floor_map and self._unroll_started_at is None
@@ -328,6 +361,10 @@ class CampaignScreen(BattleScreen):
         self.map_node_rects[node.node_id] = (x - 90, bottom, x + 90, top)
         state = node.state
         index, label = MAP_SEALS[node.kind]
+        if node.node_id == "boss3":
+            label = "최종 보스"
+        if node.starred:
+            label += " ☆"
         cell = self.map_seals.w // 3
         seal_y = y + 12
         if state == "available":
@@ -347,7 +384,7 @@ class CampaignScreen(BattleScreen):
             self.line(x + 26, seal_y - 12, x + 34, seal_y - 2, TEXT)
         self.image_stretched(self.map_nameplate, x - 90, y - 58, 180, 55)
         self.text(x, y - 22, label, 21, SEPIA, centered=True)
-        status = {"available": "진행 가능", "cleared": "완료", "locked": "잠김"}[state]
+        status = "봉인" if node.node_id == "boss3" else {"available": "진행 가능", "cleared": "완료", "locked": "잠김"}[state]
         self.text(x, y - 40, f"{node.title} · {status}", 14, SEPIA, centered=True)
 
     def _draw_deck_preview(self, character_id: str, deck_cards: list[SkillCard] | None) -> None:
@@ -400,13 +437,15 @@ class CampaignScreen(BattleScreen):
         cursor: int,
         coins: int = 0,
         floor_number: int = 1,
+        *,
+        title: str = "전투 승리 · 스킬 보상",
     ) -> None:
         self._clear_page()
-        background = self.floor2_battle_background if floor_number >= 2 else self.battle_background
+        background = self.battle_background_for_floor(floor_number)
         background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
         self.panel(110, 140, 1220, 680, (18, 24, 37), GOLD)
         data = character_info(character_id)
-        self.text(720, 777, "전투 승리 · 스킬 보상", 29, GOLD, centered=True)
+        self.text(720, 777, title, 29, GOLD, centered=True)
         self.text(1180, 777, f"코인 {coins}", 16, GOLD, centered=True)
         self.text(720, 738, "추가할 적 스킬을 선택하세요", 16, TEXT, centered=True)
         self.reward_choice_rects.clear()
@@ -462,7 +501,7 @@ class CampaignScreen(BattleScreen):
         floor_number: int = 1,
     ) -> None:
         self._clear_page()
-        background = self.floor2_battle_background if floor_number >= 2 else self.battle_background
+        background = self.battle_background_for_floor(floor_number)
         background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
         self.panel(110, 140, 1220, 680, (18, 24, 37), GOLD)
         self.text(720, 777, "전투 승리 · 카드 추가 대상", 29, GOLD, centered=True)
@@ -566,7 +605,7 @@ class CampaignScreen(BattleScreen):
         can_return_to_recipients: bool = True,
     ) -> None:
         self._clear_page()
-        background = self.floor2_battle_background if floor_number >= 2 else self.battle_background
+        background = self.battle_background_for_floor(floor_number)
         background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
         self.panel(38, 85, 1364, 790, (18, 24, 37), GOLD)
         self.text(720, 835, "덱 한도 도달 · 교체할 카드 선택", 26, GOLD, centered=True)
@@ -937,12 +976,12 @@ class CampaignScreen(BattleScreen):
     def draw_floor_complete(self, coins: int = 0, floor_number: int = 1) -> None:
         self._clear_page()
         self.circle(720, 565, 190, (47, 43, 38), filled=True)
-        is_final = floor_number >= 2
-        self.text(720, 620, "2층 클리어" if is_final else "1층 클리어", 38, GOLD, centered=True)
-        self.text(720, 558, "프로토타입을 완료했습니다." if is_final else "2층으로 진입할 준비가 되었습니다.", 17, TEXT, centered=True)
+        is_final = floor_number == 3
+        self.text(720, 620, f"{floor_number}층 클리어", 38, GOLD, centered=True)
+        self.text(720, 558, "프로토타입을 완료했습니다." if is_final else f"{floor_number + 1}층으로 진입할 준비가 되었습니다.", 17, TEXT, centered=True)
         self.text(720, 518, f"보유 코인 {coins}", 15, GOLD, centered=True)
         self.panel(self.complete_rect[0], self.complete_rect[1], self.complete_rect[2] - self.complete_rect[0], self.complete_rect[3] - self.complete_rect[1], (52, 48, 42), GOLD)
-        self.text(720, 278, "타이틀로" if is_final else "2층으로 진입", 20, GOLD, centered=True)
+        self.text(720, 278, "타이틀로" if is_final else f"{floor_number + 1}층으로 진입", 20, GOLD, centered=True)
         p2d.update_canvas()
 
     def title_start_clicked(self, x: int, y: int) -> bool:

@@ -26,6 +26,7 @@ class SkillCard:
     effect_key: str | None = None
     splash_ratio: float = 0.0
     source_enemy_id: str | None = None
+    rewardable: bool = True
 
     def short_effect(self) -> str:
         if self.splash_ratio:
@@ -51,6 +52,16 @@ class SkillCard:
                 "karmina_twin_slash": "출혈",
                 "karmina_assault": "기절",
                 "karmina_karma": "중첩 강화",
+                "duel": "맹목",
+                "guard_self": "보호",
+                "storm": "추가 행동",
+                "offbeat": "추가 행동",
+                "surprise": "광역",
+                "shell_game": "손실",
+                "lose_cards": "광역 손실",
+                "borrow_card": "복제",
+                "time_pressure": "강박",
+                "time_stop": "시간 정지",
             }.get(self.effect_key, "공격")
         return "공격"
 
@@ -109,7 +120,49 @@ def player_reward_card(enemy_skill: SkillCard) -> SkillCard:
     return replace(enemy_skill, power=enemy_skill.power * PLAYER_CARD_DAMAGE_SCALE)
 
 
+FLOOR_THREE_SKILLS = {
+    "spade": (
+        SkillCard("결투 신청", "체력 피해 시 3턴간 자신에게 맹목", 0.70, 1.20, effect_key="duel"),
+        SkillCard("퍼플리히트", "3회 판정", 0.34, 1.05, hit_count=3),
+    ),
+    "diamond": (
+        SkillCard("마부위침", "턴 수당 피해 +1%, 최대 50%", 0.95, 1.10, effect_key="turn_power"),
+        SkillCard("무물불성", "사용할 때마다 피해 +10%", 0.90, 1.05, effect_key="repeated_power"),
+    ),
+    "heart": (
+        SkillCard("가호", "이번 턴 자신의 받는 피해 30% 감소", 0.0, 1.50, effect_key="guard_self"),
+    ),
+    "clover": (
+        SkillCard("내려치기", "생존 아군 1명당 10% 확률로 2배 피해", 0.90, 0.90, effect_key="clover_strike"),
+        SkillCard("생명 수확", "입힌 체력 피해의 절반만큼 회복", 0.80, 1.15, effect_key="life_harvest"),
+    ),
+    "pawn": (
+        SkillCard("앙파상", "2회 판정", 0.50, 1.10, hit_count=2),
+        SkillCard("스톰", "방어 PERFECT 실패 시 동료 추가 행동", 0.55, 1.15, effect_key="storm"),
+    ),
+    "twin_guard": (
+        SkillCard("방어태세", "이번 턴 자신의 받는 피해 30% 감소", 0.30, 1.34, effect_key="guard_self"),
+        SkillCard("밀치기", "GOOD 이상 시 기절", 0.65, 1.05, effect_key="shove"),
+        SkillCard("동료의 복수", "혼자 남으면 피해 +50%, 2회 판정", 0.45, 1.05, hit_count=2, effect_key="revenge"),
+    ),
+    "barrel_jester": (
+        SkillCard("엇박", "공격 MISS 시 추가 행동", 0.65, 1.20, effect_key="offbeat"),
+        SkillCard("서프라이즈!", "매 타격, 다른 적 최대 2명에 25~150% 피해", 0.32, 0.95, hit_count=3, effect_key="surprise"),
+        SkillCard("야바위", "대상의 카드 1~3장 손실", 0.35, 1.05, effect_key="shell_game"),
+        SkillCard("밑장 빼기", "대상의 무작위 카드를 복제해 사용", 0.0, effect_key="borrow_card", rewardable=False),
+    ),
+    "oracle_clock": (
+        SkillCard("시간 강박", "체력 피해 시 강박 3턴", 0.65, 1.10, effect_key="time_pressure"),
+        SkillCard("흘러버린 것", "모든 적의 카드 1장 손실", 0.35, 1.00, effect_key="lose_cards"),
+        SkillCard("다가오는 필연", "5번째 사용마다 기본 피해 5.5배", 0.60, 1.15, effect_key="inevitable"),
+        SkillCard("시간 정지", "체력 피해 시 다음 턴 속도 1", 0.50, 1.05, effect_key="time_stop"),
+    ),
+}
+
+
 def enemy_skills(enemy_id: str) -> list[SkillCard]:
+    if enemy_id in FLOOR_THREE_SKILLS:
+        return [replace(card, source_enemy_id=enemy_id) for card in FLOOR_THREE_SKILLS[enemy_id]]
     floor_two_skills = {
         "frost_sentinel": [
             SkillCard("서리 인장", "방어 실패 시 둔화", 0.88, 1.38, status_key="slow", status_amount=18, status_turns=2),

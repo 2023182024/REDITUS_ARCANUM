@@ -132,10 +132,21 @@ class PlayerCharacter(Combatant):
 class Enemy(Combatant):
     skills: list[SkillCard] = field(default_factory=list)
     attacks_made: int = 0
+    archetype: str | None = None
+    actions_per_round: int = 1
+    unavailable_skills: set[int] = field(default_factory=set)
 
-    def choose_skill(self) -> SkillCard:
+    @property
+    def sprite_id(self) -> str:
+        return self.archetype or self.unit_id
+
+    def choose_skill(self, rng: random.Random) -> SkillCard | None:
+        available = [card for i, card in enumerate(self.skills) if i not in self.unavailable_skills]
+        self.unavailable_skills.clear()
+        if not available:
+            return None
         self.attacks_made += 1
-        return random.choice(self.skills)
+        return rng.choice(available)
 
 
 def create_party(
@@ -168,7 +179,67 @@ def create_party(
     return party
 
 
+FLOOR_THREE_UNITS = {
+    "spade": ("스페이드", 270, 24, 102, (137, 156, 218)),
+    "diamond": ("다이아몬드", 245, 26, 116, (230, 170, 98)),
+    "heart": ("하트", 205, 0, 88, (219, 104, 136)),
+    "clover": ("클로버", 235, 25, 135, (125, 207, 159)),
+    "pawn": ("폰", 225, 23, 122, (183, 194, 217)),
+    "twin_guard": ("쌍둥이 문지기", 320, 24, 108, (218, 180, 116)),
+    "barrel_jester": ("술통 속 광대", 690, 27, 128, (191, 125, 212)),
+    "oracle_clock": ("예언의 시계", 740, 26, 104, (113, 206, 210)),
+}
+
+FLOOR_THREE_ENCOUNTERS = {
+    "floor3_twins": ("twin_guard", "twin_guard"),
+    "floor3_hall": ("spade", "heart", "diamond"),
+    "floor3_clock": ("oracle_clock",),
+    "floor3_pieces": ("clover", "pawn"),
+    "floor3_jester": ("barrel_jester",),
+    "floor3_board": ("pawn", "clover", "heart"),
+}
+
+
 def create_enemies(encounter_id: str = "corridor") -> list[Enemy]:
+    if encounter_id in FLOOR_THREE_ENCOUNTERS:
+        enemies = []
+        for index, archetype in enumerate(FLOOR_THREE_ENCOUNTERS[encounter_id]):
+            name, hp, attack, speed, accent = FLOOR_THREE_UNITS[archetype]
+            elite = archetype in ("twin_guard", "barrel_jester", "oracle_clock")
+            unit_id = archetype
+            if archetype == "twin_guard":
+                unit_id = f"twin_guard_{index + 1}"
+                name = f"{name} {'Ⅰ' if index == 0 else 'Ⅱ'}"
+                speed += 14 * index
+            enemies.append(Enemy(
+                unit_id, name, "enemy", hp, hp, attack, speed, accent,
+                statuses=StatusCollection(stun_immune=elite), skills=enemy_skills(archetype),
+                archetype=archetype, actions_per_round=2 if elite and archetype != "twin_guard" else 1,
+            ))
+        return enemies
+    if encounter_id == "floor3_archive":
+        return create_enemies("floor2_battle_a") + create_enemies("floor2_battle_c")[1:]
+    if encounter_id == "floor3_ash":
+        first, second = create_enemies("corridor")
+        third = create_enemies("corridor")[1]
+        third.archetype = third.unit_id
+        third.unit_id += "_2"
+        third.name += " Ⅱ"
+        return [first, second, third]
+    if encounter_id in ("floor3_rematch_1", "floor3_rematch_2"):
+        candidates, multiplier = (
+            (("floor1_elite", "floor1_boss"), 3) if encounter_id == "floor3_rematch_1" else
+            (("floor2_elite_a", "floor2_elite_b", "floor2_elite_c", "floor2_boss"), 2)
+        )
+        enemy = create_enemies(random.choice(candidates))[0]
+        enemy.hp *= multiplier
+        enemy.max_hp *= multiplier
+        enemy.attack *= multiplier
+        enemy.speed *= multiplier
+        enemy.statuses.stun_immune = True
+        enemy.actions_per_round = 2
+        return [enemy]
+
     floor_two_encounters = {
         "floor2_battle_a": [
             ("frost_sentinel", "서리 감시자", 148, 19, 104, (116, 184, 224)),

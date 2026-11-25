@@ -19,6 +19,7 @@ class TurnEntry:
     actions_this_round: int = 1
     previous_index: int | None = None
     previous_speed: int | None = None
+    extra_action: bool = False
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,9 @@ class Battle:
         self.timing_bonus = 0.0
         self.attack_hit_index = 0
         self.attack_hit_qualities: list[str] = []
+        self.card_damage_scale = 1.0
+        self.card_uses: dict[tuple[str, str], int] = {}
+        self.promotion_rounds: dict[str, int] = {}
         self.attack_internal_bonus = 0.0
         self.attack_weak_scale = 1.0
         self.attack_base_bonus_pct = 0.0
@@ -110,6 +114,7 @@ class Battle:
         self.next_attack_timing_speed_scale: dict[str, float] = {}
         self.next_speed_adjustments: dict[str, int] = {}
         self.round_speed_adjustments: dict[str, int] = {}
+        self.stopped_this_round: set[str] = set()
         self.guard_reduction_by_id: dict[str, tuple[int, float]] = {}
         self.multi_hit_next_at = 0.0
         self.result_quality = "GOOD"
@@ -117,8 +122,7 @@ class Battle:
         self.result_target_id: str | None = None
         self.result_damage = 0
         self.result_stun_blocked = False
-        self.result_secondary_target_id: str | None = None
-        self.result_secondary_damage = 0
+        self.result_extra_hits: list[tuple[Combatant, int]] = []
         self.result_started_at = 0.0
         self.attack_effect: AttackEffectState | None = None
         self.defense_effect: DefenseEffectState | None = None
@@ -151,6 +155,16 @@ class Battle:
     def living_party(self) -> list[PlayerCharacter]:
         return [hero for hero in self.party if hero.alive]
 
+    def attack_targets(self, source: Combatant) -> list[Combatant]:
+        opponents = self.living_enemies if source.side == "player" else self.living_party
+        blind = source.statuses.get("blind")
+        if blind:
+            forced = next((unit for unit in opponents if unit.unit_id == blind.target_id), None)
+            if forced:
+                return [forced]
+            source.statuses.consume("blind")
+        return opponents
+
     def _note(self, message: str) -> None:
         self.log_lines.insert(0, message)
         self.log_lines = self.log_lines[:4]
@@ -169,10 +183,15 @@ class Battle:
             )
         self._note(f"{hero.name} · 유물 효과로 추가 행동을 얻었습니다.")
 
-    def _receive_hit(self, target: Combatant, damage: float) -> int:
+    def _receive_hit(self, target: Combatant, damage: float, *, guardable: bool = True) -> int:
         previous_hp = target.hp
+        guard = self.guard_reduction_by_id.get(target.unit_id)
+        if guardable and guard and guard[0] == self.round:
+            damage *= 1 - guard[1]
         amount = target.receive_hit(damage)
         if not isinstance(target, PlayerCharacter):
+            if previous_hp > 0 and not target.alive:
+                self._enemy_defeated(target)
             return amount
 
         if not target.alive and self._has_relic("immortal_goblet") and not self.immortal_goblet_used:
@@ -198,6 +217,13 @@ class Battle:
             self._note(f"시간의 파편 · {target.name}이 다음 행동을 얻었습니다.")
         return amount
 
+    def _enemy_defeated(self, enemy: Combatant) -> None:
+        if not isinstance(enemy, Enemy) or enemy.sprite_id != "heart":
+            return
+        for ally in self.living_enemies:
+            ally.hp = min(ally.max_hp, ally.hp + round(ally.max_hp * 0.40))
+        self._note("하트의 유언 · 생존한 적 동료의 체력을 40% 회복했습니다.")
+
     def _begin_round(self) -> None:
         self._build_order()
         self.active = None
@@ -211,6 +237,12 @@ class Battle:
         return self.next_speed_adjustments.get(unit.unit_id, 0) + compass
 
     def effective_speed(self, unit: Combatant, *, next_round: bool = False) -> int:
+        if next_round:
+            stopped = unit.statuses.get("time_stop")
+            if stopped and stopped.turns == 2:
+                return 1
+        elif unit.unit_id in self.stopped_this_round:
+            return 1
         bonus = self._next_speed_bonus(unit) if next_round else self.round_speed_adjustments.get(unit.unit_id, 0)
         return max(1, unit.effective_speed(next_round=next_round) + bonus)
 
@@ -232,27 +264,25 @@ class Battle:
         for index, entry in enumerate(self.order):
             old_slots.setdefault(entry.actor.unit_id, []).append((index, entry.speed))
         actors = [unit for unit in (*self.party, *self.enemies) if unit.alive]
+        self.stopped_this_round = {unit.unit_id for unit in actors if unit.statuses.has("time_stop")}
         self.roll_by_id = {unit.unit_id: self.rng.randint(1, 6) for unit in actors}
         self.round_speed_adjustments = {unit.unit_id: self._next_speed_bonus(unit) for unit in actors}
         self.order = [TurnEntry(unit, self.roll_by_id[unit.unit_id], self.effective_speed(unit)) for unit in actors]
         self.order.sort(key=lambda entry: (-entry.speed, -entry.die))
+        base_order = self.order
+        self.order = []
+        for entry in base_order:
+            actions = entry.actor.actions_per_round if isinstance(entry.actor, Enemy) else 1
+            if self.encounter_id == "floor2_boss" and self.round == 1 and entry.actor.unit_id == "veil_archivist":
+                actions = 2
+            self.order.extend(
+                replace(entry, action_number=index, actions_this_round=actions) for index in range(1, actions + 1)
+            )
         if self.round == 1:
             self.first_allied_actor_id = next(
                 (entry.actor.unit_id for entry in self.order if isinstance(entry.actor, PlayerCharacter)),
                 None,
             )
-            if self.encounter_id == "floor2_boss":
-                boss_index = next(
-                    (index for index, entry in enumerate(self.order) if entry.actor.unit_id == "veil_archivist"),
-                    None,
-                )
-                if boss_index is not None:
-                    boss_entry = self.order[boss_index]
-                    boss_entry.actions_this_round = 2
-                    self.order.insert(
-                        boss_index + 1,
-                        replace(boss_entry, action_number=2),
-                    )
             if "fortune_coin" in self.relic_ids and not self.fortune_coin_used and self.party:
                 favored = self.rng.choice(self.living_party)
                 favored_index = next(
@@ -277,16 +307,17 @@ class Battle:
         self.order_index = 0
 
     def _check_battle_end(self) -> bool:
-        if not self.living_enemies:
-            self.phase = "victory"
-            self._note("전투 승리 · 전투 화면 범위가 종료되었습니다.")
-        elif not self.living_party:
+        if not self.living_party:
             self.phase = "defeat"
             self._note("파티 전원이 전투 불능입니다.")
+        elif not self.living_enemies:
+            self.phase = "victory"
+            self._note("전투 승리")
         else:
             return False
         self.active = None
         self.round_speed_adjustments.clear()
+        self.stopped_this_round.clear()
         self.next_speed_adjustments.clear()
         self.pending_speed_bonus_ids.clear()
         for hero in self.party:
@@ -320,13 +351,16 @@ class Battle:
                 self.selected_card = None
                 self._note(f"{actor.name}의 차례입니다. 카드를 고르거나 휴식하세요.")
                 return
-            if entry.actions_this_round == 1 and self.rng.random() < 0.12:
+            if (
+                not self.encounter_id.startswith("floor3_")
+                and entry.actions_this_round == 1 and self.rng.random() < 0.12
+            ):
                 self._note(f"{actor.name} · 전열을 살피며 행동을 멈췄습니다.")
                 self.order_index += 1
                 continue
-            self._enemy_action(actor)
-            if self.phase in ("enemy_skill_reveal", "defense_timing"):
+            if self._enemy_action(actor):
                 return
+            self.order_index += 1
 
     def _end_round(self) -> None:
         for unit in (*self.party, *self.enemies):
@@ -335,31 +369,57 @@ class Battle:
             bleed_damage, removed = unit.statuses.end_round()
             if bleed_damage:
                 if isinstance(unit, PlayerCharacter):
-                    self._receive_hit(unit, bleed_damage)
+                    self._receive_hit(unit, bleed_damage, guardable=False)
                 else:
                     unit.hp = max(0, unit.hp - bleed_damage)
                     unit.alive = unit.hp > 0
+                    if not unit.alive:
+                        self._enemy_defeated(unit)
                 self._note(f"{unit.name} · 출혈 피해 {bleed_damage}.")
             for key in removed:
-                label = {"bleed": "출혈", "slow": "둔화", "rest_lock": "강박"}[key]
+                label = {"bleed": "출혈", "slow": "둔화", "rest_lock": "강박", "blind": "맹목", "time_stop": "시간 정지"}[key]
                 self._note(f"{unit.name} · {label} 효과가 해제되었습니다.")
         for hero in self.party:
             hero.rested = False
 
-    def _enemy_action(self, enemy: Enemy) -> None:
+    def _enemy_action(self, enemy: Enemy) -> bool:
         # Resting heroes are less likely to be selected as an enemy's target.
-        rested = [hero for hero in self.living_party if hero.rested]
-        active_targets = [hero for hero in self.living_party if not hero.rested]
+        targets = self.attack_targets(enemy)
+        rested = [hero for hero in targets if hero.rested]
+        active_targets = [hero for hero in targets if not hero.rested]
         if rested and active_targets and self.rng.random() < 0.72:
             target = self.rng.choice(active_targets)
         else:
-            target = self.rng.choice(self.living_party)
-        skill = enemy.choose_skill()
+            target = self.rng.choice(targets)
+        if self.promotion_rounds.get(enemy.unit_id, self.round + 1) <= self.round:
+            skill = SkillCard(
+                "프로모션", "남은 체력 비율에 비례해 피해를 주고 자폭",
+                3 * enemy.hp / enemy.max_hp, 0.75, effect_key="promotion",
+                source_enemy_id=enemy.sprite_id, rewardable=False,
+            )
+        else:
+            skill = enemy.choose_skill(self.rng)
+            if skill is None:
+                self._note(f"{enemy.name} · 손실로 사용할 카드가 없습니다.")
+                return False
+            if enemy.sprite_id == "pawn" and enemy.attacks_made == 3:
+                self.promotion_rounds[enemy.unit_id] = self.round + 1
+        if skill.effect_key == "borrow_card":
+            cards = target.hand + target.deck + target.discard
+            if not cards:
+                return False
+            copied = self.rng.choice(cards)
+            skill = replace(copied, name=f"밑장 빼기 · {copied.name}", source_enemy_id=enemy.sprite_id)
         self.incoming_source = enemy
-        self.incoming_target = target
+        self.incoming_target = None if skill.power == 0 and skill.effect_key == "guard_self" else target
         self.incoming_skill = skill
+        self.attack_hit_index = 0
+        self.attack_hit_qualities = []
+        self.card_damage_scale = self._card_multiplier(enemy, skill)
+        self.attack_weak_scale = enemy.weak_attack_scale()
         self.enemy_skill_reveal_started_at = time.monotonic()
-        self.timing_speed = skill.timing_speed
+        self.attack_internal_bonus = 0.0
+        self.timing_speed = skill.timing_speed * self.next_attack_timing_speed_scale.pop(enemy.unit_id, 1.0)
         self.timing_center = 0.5
         bonus = 0.04 if target.unit_id == "A" else 0
         self.timing_bonus = bonus
@@ -368,11 +428,12 @@ class Battle:
         self.phase = "enemy_skill_reveal"
         self.active = None
         self._note(f"{enemy.name} · {skill.name} 공개 · {target.name} 대상")
+        return True
 
     def begin_attack(self, hero: PlayerCharacter, card: SkillCard, target: Enemy) -> None:
         if self.phase != "player" or hero is not self.active:
             return
-        if card not in hero.hand or not target.alive:
+        if card not in hero.hand or target not in self.attack_targets(hero):
             return
         hero.hand.remove(card)
         self.selected_card = card
@@ -381,6 +442,7 @@ class Battle:
         self.timing_start = now
         self.attack_hit_index = 0
         self.attack_hit_qualities = []
+        self.card_damage_scale = self._card_multiplier(hero, card)
         self.attack_internal_bonus = 0.0
         self.attack_weak_scale = 1.0
         self.attack_base_bonus_pct = self.next_attack_bonus_pct.pop(hero.unit_id, 0.0)
@@ -392,11 +454,7 @@ class Battle:
         self.good_window = card.good_window + bonus
         self.timing_bonus = bonus
         self.phase = "hold_wait" if card.hold_to_judge else "attack_timing"
-        if not hero.hand and self._has_relic("cycle_compass") and not self.empty_hand_relic_used:
-            self.empty_hand_relic_used = True
-            drawn = hero.draw(1)
-            if drawn:
-                self._note(f"순환의 나침반 · {hero.name}이 카드 1장을 뽑았습니다.")
+        self._use_cycle_compass(hero)
         if card.hold_to_judge:
             self._note(f"{hero.name} · {card.name} · SPACE를 누르고 있다가 놓아 판정")
         elif card.hit_count > 1:
@@ -421,8 +479,20 @@ class Battle:
     def select_card(self, hero: PlayerCharacter, card: SkillCard) -> None:
         if self.phase != "player" or hero is not self.active or card not in hero.hand:
             return
+        if card.power == 0 and card.effect_key == "guard_self":
+            hero.hand.remove(card)
+            self._use_cycle_compass(hero)
+            hero.make_discard(card)
+            self._apply_support_card(hero, card)
+            return
         self.selected_card = card
         self._note(f"선택 · {card.name} · 화살표로 적을 골라 SPACE를 누르세요.")
+
+    def _use_cycle_compass(self, hero: PlayerCharacter) -> None:
+        if not hero.hand and self._has_relic("cycle_compass") and not self.empty_hand_relic_used:
+            self.empty_hand_relic_used = True
+            if hero.draw(1):
+                self._note(f"순환의 나침반 · {hero.name}이 카드 1장을 뽑았습니다.")
 
     def cancel_card_selection(self, hero: PlayerCharacter) -> bool:
         if self.phase != "player" or hero is not self.active or not self.selected_card:
@@ -491,6 +561,89 @@ class Battle:
         elif self.phase == "defense_timing":
             self._resolve_enemy_attack(quality)
 
+    def _card_multiplier(self, source: Combatant, card: SkillCard) -> float:
+        key = card.effect_key
+        if key == "turn_power":
+            return 1 + min(self.round, 50) / 100
+        if key in ("repeated_power", "inevitable"):
+            counter = (source.unit_id, key)
+            uses = self.card_uses.get(counter, 0) + 1
+            self.card_uses[counter] = uses
+            if key == "repeated_power":
+                return 1 + uses * 0.10
+            return 5.5 if uses % 5 == 0 else 1.0
+        allies = self.living_party if source.side == "player" else self.living_enemies
+        if key == "clover_strike" and self.rng.random() < 0.10 * len(allies):
+            return 2.0
+        if key == "revenge" and len(allies) == 1:
+            return 1.5
+        return 1.0
+
+    def _guard(self, unit: Combatant, reduction: float) -> None:
+        previous_round, previous = self.guard_reduction_by_id.get(unit.unit_id, (0, 0.0))
+        if previous_round == self.round:
+            reduction = max(previous, reduction)
+        self.guard_reduction_by_id[unit.unit_id] = (self.round, reduction)
+
+    def _apply_support_card(self, source: Combatant, card: SkillCard) -> None:
+        self._guard(source, 0.30)
+        self._show_result("GOOD", source, 0)
+        self.result_quality = card.name
+        self.result_target_id = None
+        self.phase = "result"
+        self.result_until = time.monotonic() + 0.9
+
+    def _give_card_action(self, target: Combatant) -> None:
+        current = self.order[self.order_index]
+        # A bonus action cannot generate another bonus action.
+        if current.extra_action:
+            return
+        self.order.insert(
+            self.order_index + 1,
+            TurnEntry(target, self.roll_by_id[target.unit_id], self.effective_speed(target), extra_action=True),
+        )
+        self._note(f"{target.name} · 카드 효과로 추가 행동을 얻었습니다.")
+
+    def _lose_cards(self, target: Combatant, count: int) -> None:
+        if isinstance(target, PlayerCharacter):
+            for index in sorted(self.rng.sample(range(len(target.hand)), min(count, len(target.hand))), reverse=True):
+                target.make_discard(target.hand.pop(index))
+        elif isinstance(target, Enemy):
+            available = [i for i in range(len(target.skills)) if i not in target.unavailable_skills]
+            target.unavailable_skills.update(self.rng.sample(available, min(count, len(available))))
+
+    def _apply_card_effect(
+        self, source: Combatant, target: Combatant, card: SkillCard, quality: str, hp_damage: int,
+    ) -> bool:
+        key = card.effect_key
+        if target.alive:
+            if key == "duel" and hp_damage:
+                target.statuses.apply("blind", 3, target_id=source.unit_id)
+            elif key == "shove" and quality != "MISS":
+                return not target.statuses.apply("stun", 1)
+            elif key == "shell_game":
+                self._lose_cards(target, self.rng.randint(1, 3))
+            elif key == "time_pressure" and hp_damage:
+                target.statuses.apply("rest_lock", 3)
+            elif key == "time_stop" and hp_damage:
+                # Age once at the current turn end, then apply for exactly one turn.
+                target.statuses.apply("time_stop", 2)
+        if key == "guard_self":
+            self._guard(source, 0.30)
+        elif key == "life_harvest" and source.alive and hp_damage:
+            source.hp = min(source.max_hp, source.hp + round(hp_damage / 2))
+        elif key == "lose_cards":
+            for opponent in (self.living_enemies if source.side == "player" else self.living_party):
+                self._lose_cards(opponent, 1)
+        elif key == "storm" and quality != "MISS":
+            allies = self.living_party if source.side == "player" else self.living_enemies
+            others = [unit for unit in allies if unit is not source]
+            if others:
+                self._give_card_action(self.rng.choice(others))
+        elif key == "offbeat" and quality == "MISS" and source.alive:
+            self._give_card_action(source)
+        return False
+
     def _resolve_player_attack(self, quality: str) -> None:
         hero, card, target = self.active, self.selected_card, self.attack_target
         if not hero or not card or not target:
@@ -521,11 +674,13 @@ class Battle:
         damage = (
             attack
             * card.power
+            * self.card_damage_scale
             * multiplier
             * (1 + relic_bonus_pct + self.attack_internal_bonus)
         )
         target_was_alive = target.alive
-        dealt = target.receive_hit(damage)
+        previous_hp = target.hp
+        dealt = self._receive_hit(target, damage)
         self._record_attack_effect(hero, target, quality)
         self.attack_hit_qualities.append(quality)
 
@@ -537,12 +692,13 @@ class Battle:
             target.statuses.apply("bleed", self.BLEED_TURNS, bleed)
         if card.effect_key == "karmina_assault" and quality == "PERFECT" and target.alive:
             stun_blocked = not target.statuses.apply("stun", 1)
+        stun_blocked |= self._apply_card_effect(hero, target, card, quality, min(dealt, previous_hp))
         if card.effect_key == "lumiel_heal" and quality in ("GOOD", "PERFECT"):
             self._heal_lowest_party_member(round(dealt * 0.40))
         if card.effect_key == "lumiel_guard":
             for ally in self.living_party:
                 if ally is not hero:
-                    self.guard_reduction_by_id[ally.unit_id] = (self.round, self.LUMIEL_GUARD_REDUCTION)
+                    self._guard(ally, self.LUMIEL_GUARD_REDUCTION)
         if card.effect_key == "lumiel_draw" and quality in ("GOOD", "PERFECT"):
             drawn = hero.draw(1)
             if drawn:
@@ -555,8 +711,8 @@ class Battle:
                 hero.perfect_stacks += 1
             else:
                 hero.perfect_stacks = 0
-        secondary_target, secondary_damage = self._apply_splash(hero, target, dealt, card.splash_ratio)
-        self._show_result(quality, target, dealt, secondary_target, secondary_damage, stun_blocked=stun_blocked)
+        extras = self._apply_splash(hero, target, dealt, card)
+        self._show_result(quality, target, dealt, extras, stun_blocked=stun_blocked)
         self._note(
             f"{hero.name} · {card.name} {self.attack_hit_index + 1}/{card.hit_count} · "
             f"{quality} · {dealt} 피해 → {target.name}"
@@ -623,57 +779,108 @@ class Battle:
         if quality in ("GOOD", "PERFECT"):
             effect_key = "avoid" if quality == "PERFECT" and target.unit_id == "B" else "guard"
             self.defense_effect = DefenseEffectState(target.unit_id, effect_key, time.monotonic())
-        attack = self.effective_attack(source)
-        source.statuses.consume("weak")
-        guard = self.guard_reduction_by_id.get(target.unit_id)
-        guard_scale = 1 - guard[1] if guard and guard[0] == self.round else 1.0
+        attack = source.attack * self.attack_weak_scale
+        if self.attack_hit_index == 0:
+            source.statuses.consume("weak")
+        raw_damage = attack * skill.power * self.card_damage_scale * (1 + self.attack_internal_bonus)
+        previous_hp = target.hp
         if quality == "MISS":
-            damage = self._receive_hit(target, attack * skill.power * guard_scale)
+            damage = self._receive_hit(target, raw_damage)
             self._note(f"방어 실패 · {target.name}이 {damage} 피해를 받았습니다.")
         elif quality == "PERFECT" and target.unit_id == "B":
             damage = 0
             self._note("B · PERFECT 회피로 피해를 받지 않았습니다.")
         else:
-            damage = self._receive_hit(target, attack * skill.power * guard_scale * 0.5)
+            damage = self._receive_hit(target, raw_damage * 0.5)
             self._note(f"방어 성공 · {target.name}이 피해를 절반으로 줄였습니다.")
-        if guard_scale < 1 and damage:
-            self._note(f"수호의 타종 · {target.name}이 추가 피해 감소 효과를 받았습니다.")
         if quality == "PERFECT" and self._has_relic("focus_crystal"):
             self.next_attack_bonus_pct[target.unit_id] = self.next_attack_bonus_pct.get(target.unit_id, 0.0) + 0.10
             self._note(f"집중의 수정 · {target.name}의 다음 공격 피해량이 증가합니다.")
         if quality == "PERFECT" and damage and self._has_relic("counter_bell") and source.alive:
-            reflected = source.receive_hit(damage * 0.3)
+            reflected = self._receive_hit(source, damage * 0.3)
             self._note(f"반격의 종 · {source.name}에게 {reflected} 피해를 반사했습니다.")
         if damage:
             self._record_attack_effect(source, target, quality)
         if damage and quality == "MISS" and skill.status_key and target.alive:
             target.statuses.apply(skill.status_key, skill.status_turns, skill.status_amount)
             self._note(f"{target.name} · {skill.short_effect()} 상태가 적용되었습니다.")
-        secondary_target, secondary_damage = self._apply_splash(source, target, damage, skill.splash_ratio)
-        self._show_result(quality, target, damage, secondary_target, secondary_damage)
+        # The player judges defense. A perfect defense counts as an attack miss for enemy card effects.
+        attack_quality = {"MISS": "PERFECT", "GOOD": "GOOD", "PERFECT": "MISS"}[quality]
+        self.attack_hit_qualities.append(attack_quality)
+        self._apply_card_effect(source, target, skill, attack_quality, min(damage, previous_hp))
+        if skill.name.startswith("밑장 빼기 · "):
+            self._apply_copied_effect(source, target, skill, attack_quality, min(damage, previous_hp))
+        extras = self._apply_splash(source, target, damage, skill)
+        self._show_result(quality, target, damage, extras)
+        if skill.effect_key == "promotion":
+            source.hp = 0
+            source.alive = False
+        self.attack_hit_index += 1
+        if (
+            self.attack_hit_index < skill.hit_count
+            and source.alive and target.alive
+            and not (skill.stop_on_miss and attack_quality == "MISS")
+        ):
+            self.multi_hit_next_at = time.monotonic() + self.MULTI_HIT_GAP
+            self.phase = "multi_hit_pause"
+            return
+        if skill.effect_key == "neira_focus":
+            self.next_attack_timing_speed_scale[source.unit_id] = self.FOCUS_TIMING_SPEED_SCALE
         self.phase = "result"
         self.result_after = "actor"
         self.result_until = time.monotonic() + 0.9
+
+    def _apply_copied_effect(
+        self, source: Enemy, target: PlayerCharacter, card: SkillCard, quality: str, hp_damage: int,
+    ) -> None:
+        key = card.effect_key
+        if key == "neira_spin":
+            self.next_speed_adjustments[source.unit_id] = {
+                "MISS": -self.PLAYER_SPEED_SHIFT, "GOOD": 0, "PERFECT": self.PLAYER_SPEED_SHIFT,
+            }[quality]
+        if key == "lumiel_guard":
+            for ally in self.living_enemies:
+                if ally is not source:
+                    self._guard(ally, self.LUMIEL_GUARD_REDUCTION)
+        if quality == "MISS":
+            return
+        if key == "karmina_twin_slash" and target.alive:
+            target.statuses.apply("bleed", self.BLEED_TURNS, self.BLEED_AMOUNT * (2 if quality == "PERFECT" else 1))
+        elif key == "karmina_assault" and quality == "PERFECT" and target.alive:
+            target.statuses.apply("stun")
+        elif key == "adeline_double_slash" and target.alive:
+            if len(self.attack_hit_qualities) == card.hit_count and all(q == "PERFECT" for q in self.attack_hit_qualities):
+                target.statuses.apply("vulnerable", amount=self.VULNERABLE_AMOUNT, hits=1)
+        elif key == "lumiel_heal" and self.living_enemies:
+            ally = min(self.living_enemies, key=lambda unit: unit.hp)
+            ally.hp = min(ally.max_hp, ally.hp + round(hp_damage * 0.40))
+        elif key == "lumiel_draw":
+            source.unavailable_skills.clear()
+        elif key == "neira_triple_assault":
+            self.attack_internal_bonus += 0.03
 
     def _apply_splash(
         self,
         source: Combatant,
         primary_target: Combatant,
         primary_damage: int,
-        splash_ratio: float,
-    ) -> tuple[Combatant | None, int]:
-        if primary_damage <= 0 or splash_ratio <= 0:
-            return None, 0
+        card: SkillCard,
+    ) -> list[tuple[Combatant, int]]:
+        if primary_damage <= 0 or (not card.splash_ratio and card.effect_key != "surprise"):
+            return []
         candidates = self.living_party if source.side == "enemy" else self.living_enemies
         candidates = [target for target in candidates if target is not primary_target]
-        if not candidates:
-            return None, 0
-        secondary_target = self.rng.choice(candidates)
-        secondary_damage = self._receive_hit(secondary_target, primary_damage * splash_ratio)
-        self._note(
-            f"{source.name} · 피해 분산 {secondary_damage} → {secondary_target.name}"
-        )
-        return secondary_target, secondary_damage
+        if card.effect_key == "surprise":
+            return [
+                (target, self._receive_hit(target, primary_damage * self.rng.choice((0.25, 0.5, 1.0, 1.5))))
+                for target in self.rng.sample(candidates, min(2, len(candidates)))
+            ]
+        if candidates:
+            target = self.rng.choice(candidates)
+            damage = self._receive_hit(target, primary_damage * card.splash_ratio)
+            self._note(f"{source.name} · 피해 분산 {damage} → {target.name}")
+            return [(target, damage)]
+        return []
 
     def _record_attack_effect(
         self, source: Combatant, target: Combatant, quality: str
@@ -691,8 +898,7 @@ class Battle:
         quality: str,
         target: Combatant,
         damage: int,
-        secondary_target: Combatant | None = None,
-        secondary_damage: int = 0,
+        extra_hits: list[tuple[Combatant, int]] | None = None,
         *,
         stun_blocked: bool = False,
     ) -> None:
@@ -700,8 +906,7 @@ class Battle:
         self.result_target_id = target.unit_id
         self.result_damage = damage
         self.result_stun_blocked = stun_blocked
-        self.result_secondary_target_id = secondary_target.unit_id if secondary_target else None
-        self.result_secondary_damage = secondary_damage
+        self.result_extra_hits = extra_hits or []
         self.result_started_at = time.monotonic()
         self.result_color = {
             "PERFECT": (238, 204, 117),
@@ -717,13 +922,19 @@ class Battle:
             self.phase == "enemy_skill_reveal"
             and current - self.enemy_skill_reveal_started_at >= self.ENEMY_SKILL_REVEAL_DURATION
         ):
-            self.timing_start = current
-            self.phase = "defense_timing"
-            target_name = self.incoming_target.name if self.incoming_target else "아군"
-            self._note(f"{target_name} 방어 판정 시작")
+            if self.incoming_target is None and self.incoming_source and self.incoming_skill:
+                self._apply_support_card(self.incoming_source, self.incoming_skill)
+            else:
+                self.timing_start = current
+                self.phase = "defense_timing"
+                target_name = self.incoming_target.name if self.incoming_target else "아군"
+                self._note(f"{target_name} 방어 판정 시작")
         elif self.phase == "multi_hit_pause" and current >= self.multi_hit_next_at:
             self.timing_start = current
-            self.phase = "hold_wait" if self.selected_card and self.selected_card.hold_to_judge else "attack_timing"
+            if self.incoming_skill:
+                self.phase = "defense_timing"
+            else:
+                self.phase = "hold_wait" if self.selected_card and self.selected_card.hold_to_judge else "attack_timing"
         elif self.phase in ("attack_timing", "defense_timing", "hold_timing") and current - self.timing_start > 4.0 / max(0.5, self.timing_speed):
             self._resolve_timing("MISS")
         elif self.phase == "result" and current >= self.result_until:
