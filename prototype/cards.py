@@ -123,7 +123,7 @@ def player_reward_card(enemy_skill: SkillCard) -> SkillCard:
 FLOOR_THREE_SKILLS = {
     "spade": (
         SkillCard("결투 신청", "체력 피해 시 3턴간 자신에게 맹목", 0.70, 1.20, effect_key="duel"),
-        SkillCard("퍼플리히트", "3회 판정", 0.34, 1.05, hit_count=3),
+        SkillCard("퍼플리히트", "3회 판정", 0.68, 1.05, hit_count=3),
     ),
     "diamond": (
         SkillCard("마부위침", "턴 수당 피해 +1%, 최대 50%", 0.95, 1.10, effect_key="turn_power"),
@@ -141,9 +141,9 @@ FLOOR_THREE_SKILLS = {
         SkillCard("스톰", "방어 PERFECT 실패 시 동료 추가 행동", 0.55, 1.15, effect_key="storm"),
     ),
     "twin_guard": (
-        SkillCard("방어태세", "이번 턴 자신의 받는 피해 30% 감소", 0.30, 1.34, effect_key="guard_self"),
-        SkillCard("밀치기", "GOOD 이상 시 기절", 0.65, 1.05, effect_key="shove"),
-        SkillCard("동료의 복수", "혼자 남으면 피해 +50%, 2회 판정", 0.45, 1.05, hit_count=2, effect_key="revenge"),
+        SkillCard("방어태세", "이번 턴 자신의 받는 피해 30% 감소", 0.60, 1.34, effect_key="guard_self"),
+        SkillCard("밀치기", "GOOD 이상 시 기절", 1.1, 1.05, effect_key="shove"),
+        SkillCard("동료의 복수", "혼자 남으면 피해 +50%, 2회 판정", 0.9, 1.05, hit_count=2, effect_key="revenge"),
     ),
     "barrel_jester": (
         SkillCard("엇박", "공격 MISS 시 추가 행동", 0.65, 1.20, effect_key="offbeat"),
