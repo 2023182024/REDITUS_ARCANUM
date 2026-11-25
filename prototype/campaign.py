@@ -148,7 +148,7 @@ class FloorThree(FloorTwo):
         ("술통 속 광대", "barrel_jester"), ("예언의 시계", "oracle_clock"),
     )
     branch_groups = (
-        ("clock", "bypass", "right_battle"),
+        ("jester", "bypass", "right_battle"),
         ("left_reward", "late_battle"),
         ("old_battle", "inner_reward"),
     )
@@ -160,13 +160,13 @@ class FloorThree(FloorTwo):
             "entrance3": MapNode("entrance3", "시작", "start", center, 145, ("twins",), unlocked=True, cleared=True),
             "twins": MapNode("twins", "쌍둥이 문지기", "elite", center, 310, ("hall_battle",), unlocked=True, encounter_id="floor3_twins"),
             "hall_battle": MapNode("hall_battle", "문양의 전당", "battle", center, 475, self.branch_groups[0], encounter_id="floor3_hall"),
-            "clock": MapNode("clock", "예언의 시계", "elite", left, 640, ("clock_reward",), encounter_id="floor3_clock"),
-            "clock_reward": MapNode("clock_reward", "시계의 보물함", "reward", left, 805, ("shop_a",)),
+            "jester": MapNode("jester", "술통 속 광대", "elite", left, 640, ("jester_reward",), encounter_id="floor3_jester"),
+            "jester_reward": MapNode("jester_reward", "광대의 보물함", "reward", left, 805, ("shop_a",)),
             "bypass": MapNode("bypass", "빈 통로", "pass", center, 723, ("shop_a",)),
             "right_battle": MapNode("right_battle", "기물의 회랑", "battle", right, 640, ("archive_battle",), encounter_id="floor3_pieces"),
             "archive_battle": MapNode("archive_battle", "되살아난 기록", "battle", right, 805, ("shop_a",), encounter_id="floor3_archive"),
-            "shop_a": MapNode("shop_a", "떠돌이 상점", "shop", center, 970, ("jester",)),
-            "jester": MapNode("jester", "술통 속 광대", "elite", center, 1135, self.branch_groups[1], encounter_id="floor3_jester"),
+            "shop_a": MapNode("shop_a", "떠돌이 상점", "shop", center, 970, ("clock",)),
+            "clock": MapNode("clock", "예언의 시계", "elite", center, 1135, self.branch_groups[1], encounter_id="floor3_clock"),
             "left_reward": MapNode("left_reward", "왼쪽 보관함", "reward", left, 1300, self.branch_groups[2]),
             "old_battle": MapNode("old_battle", "잿빛 잔영", "battle", outer, 1465, ("old_elite",), encounter_id="floor3_ash"),
             "old_elite": MapNode("old_elite", "1층의 강적", "elite", outer, 1630, ("old_reward",), encounter_id="floor3_rematch_1"),
