@@ -24,7 +24,7 @@ import pico2d as p2d
 # Cell order in the three-column atlas, read from the top left.
 MAP_SEALS = {
     "start": (0, "시작"), "battle": (1, "전투"), "elite": (2, "정예"),
-    "shop": (3, "상점"), "reward": (4, "보상"), "boss": (5, "층 보스"), "pass": (0, "통과"),
+    "shop": (3, "상점"), "reward": (4, "보상"), "boss": (5, "층 보스"),
 }
 SEPIA = (66, 42, 27)
 BRASS = (166, 121, 57)

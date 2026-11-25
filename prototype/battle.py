@@ -45,6 +45,7 @@ class Battle:
     PLAYER_SPEED_SHIFT = 15
     FOCUS_TIMING_SPEED_SCALE = 0.75
     LUMIEL_GUARD_REDUCTION = 0.25
+    HEART_DEFEAT_HEAL_RATIO = 0.40
     VULNERABLE_AMOUNT = 0.25
     BLEED_AMOUNT = 7
     BLEED_TURNS = 2
@@ -221,8 +222,9 @@ class Battle:
         if not isinstance(enemy, Enemy) or enemy.sprite_id != "heart":
             return
         for ally in self.living_enemies:
-            ally.hp = min(ally.max_hp, ally.hp + round(ally.max_hp * 0.40))
-        self._note("하트의 유언 · 생존한 적 동료의 체력을 40% 회복했습니다.")
+            restored = round(ally.max_hp * self.HEART_DEFEAT_HEAL_RATIO)
+            ally.hp = min(ally.max_hp, ally.hp + restored)
+        self._note(f"하트의 유언 · 생존한 적 동료의 체력을 {self.HEART_DEFEAT_HEAL_RATIO:.0%} 회복했습니다.")
 
     def _begin_round(self) -> None:
         self._build_order()

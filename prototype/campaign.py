@@ -148,7 +148,7 @@ class FloorThree(FloorTwo):
         ("술통 속 광대", "barrel_jester"), ("예언의 시계", "oracle_clock"),
     )
     branch_groups = (
-        ("jester", "bypass", "right_battle"),
+        ("jester", "shop_a", "right_battle"),
         ("left_reward", "late_battle"),
         ("old_battle", "inner_reward"),
     )
@@ -162,7 +162,6 @@ class FloorThree(FloorTwo):
             "hall_battle": MapNode("hall_battle", "문양의 전당", "battle", center, 475, self.branch_groups[0], encounter_id="floor3_hall"),
             "jester": MapNode("jester", "술통 속 광대", "elite", left, 640, ("jester_reward",), encounter_id="floor3_jester"),
             "jester_reward": MapNode("jester_reward", "광대의 보물함", "reward", left, 805, ("shop_a",)),
-            "bypass": MapNode("bypass", "빈 통로", "pass", center, 723, ("shop_a",)),
             "right_battle": MapNode("right_battle", "기물의 회랑", "battle", right, 640, ("archive_battle",), encounter_id="floor3_pieces"),
             "archive_battle": MapNode("archive_battle", "되살아난 기록", "battle", right, 805, ("shop_a",), encounter_id="floor3_archive"),
             "shop_a": MapNode("shop_a", "떠돌이 상점", "shop", center, 970, ("clock",)),

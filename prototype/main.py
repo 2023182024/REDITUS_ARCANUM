@@ -268,9 +268,6 @@ def main() -> None:
             nonlocal return_to_map_at, defeat_return_at, reward_coins_paid
             nonlocal map_notice, map_notice_until
             node = floor_map.nodes[node_id]
-            if node.kind == "pass":
-                floor_map.complete_node(node_id)
-                return
             if node.kind == "boss" and floor_map.floor_number == 3:
                 map_notice = "기계 백조의 방은 아직 봉인되어 있습니다."
                 map_notice_until = time.monotonic() + 4.0

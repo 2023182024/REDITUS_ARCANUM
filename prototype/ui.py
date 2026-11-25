@@ -1061,6 +1061,16 @@ class BattleScreen:
             chip_y -= 36
         for i, effect in enumerate(enemy.statuses.snapshot()[:2]):
             self._draw_status_chip(x - 61 + i * 91, chip_y, effect, (110, 57, 68))
+        if enemy.alive and enemy.sprite_id == "heart":
+            ratio = battle.HEART_DEFEAT_HEAL_RATIO
+            label_y = foot_y + sprite.height + 16
+            bounds = (x - 108, label_y - 12, x + 108, label_y + 12)
+            self.panel(x - 108, label_y - 12, 216, 24, INK, (125, 75, 100))
+            self.text(x, label_y, f"처치 시 적 동료 HP {ratio:.0%} 회복", 14, MINT, centered=True)
+            self.keyword_tooltips.append((
+                bounds, "하트의 유언",
+                f"하트가 쓰러지면 살아 있는 적 동료가 각각 최대 체력의 {ratio:.0%}를 회복합니다.",
+            ))
         if enemy.alive and enemy.unit_id in battle.promotion_rounds:
             turns = battle.promotion_rounds[enemy.unit_id] - battle.round
             self.text(x, foot_y + sprite.height + 12, "자폭 임박" if turns <= 0 else "다음 턴 자폭", 15, CORAL, centered=True)
