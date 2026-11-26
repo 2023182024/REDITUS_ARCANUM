@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import time
 import textwrap
@@ -12,6 +13,7 @@ import pico2d as p2d
 
 from battle import Battle, TurnEntry
 from cards import FLOOR_THREE_SKILLS, SkillCard
+from final_boss import ALL_PARTY_ATTACKS, BASILEUS_ID, REVIVAL_DURATION, ROAR_FPS, ROAR_FRAMES, SUPPORT_EFFECTS
 from relics import MAX_RELICS, RELIC_BY_ID
 from unit_sprites import UnitSpritePose, load_unit_sprites
 from units import Combatant, Enemy, PlayerCharacter
@@ -38,6 +40,9 @@ FORMATION_REAR_X = 1298
 FORMATION_REAR_TOP, FORMATION_REAR_BOTTOM = 686, 205
 ENEMY_FOOT_OFFSET = 72
 ELITE_BOSS_Y_OFFSET = 48
+FINAL_BOSS_POSITIONS = ((1060, 461), (1290, 721), (1290, 495), (1290, 270))
+BOSS_VICTORY_CONFIRM = (636, 480, 804, 528)
+BOSS_CINEMATIC_PHASES = {"boss_collapse", "boss_false_victory", "boss_revival", "boss_roar"}
 PARTY_POSITIONS = ((230, 690), (230, 510), (230, 330), (230, 150))
 TURN_FOCUS_CENTER = (410, DESIGN_HEIGHT // 2)
 TURN_FOCUS_SCALE = 2.0
@@ -107,6 +112,13 @@ ENEMY_FACE_CROPS = {
     "twin_guard": (88, 4, 95, 104),
     "barrel_jester": (113, 3, 194, 131),
     "oracle_clock": (94, 4, 129, 120),
+    "sephirot": (446, 12, 265, 215),
+    "qliphoth": (697, 176, 219, 208),
+    "left_serpent": (748, 215, 334, 334),
+    "right_blade": (365, 176, 344, 344),
+    "left_serpent_dark": (614, 310, 345, 345),
+    "right_blade_dark": (475, 267, 391, 367),
+    "basileus": (268, 371, 720, 652),
 }
 
 CARD_ILLUSTRATION_FILES = {
@@ -181,6 +193,9 @@ class BattleScreen:
         self.floor3_battle_background = p2d.load_image(
             str(asset_root / "images" / "backgrounds" / "floor3_battle_background.png")
         )
+        self.final_boss_background = p2d.load_image(
+            str(asset_root / "images" / "backgrounds" / "finalboss_battle_background.png")
+        )
         self.target_arrow = p2d.load_image(str(asset_root / "images" / "ui" / "target_arrow.png"))
         order_art = asset_root / "images" / "ui" / "turn_order"
         self.order_rail = p2d.load_image(str(order_art / "rail.png"))
@@ -218,6 +233,17 @@ class BattleScreen:
                     sprite, round(sprite.w * scale * size), round(sprite.h * scale * size), size,
                     trembles_on_defeat=rank in ("elite", "boss"),
                 )
+        final_swan_art = asset_root / "images" / "enemies" / "boss" / "final_swan"
+        for key in ("sephirot", "qliphoth", "left_serpent", "right_blade", "left_serpent_dark", "right_blade_dark", "basileus"):
+            sprite, self.defeat_sprites[key] = load_unit_sprites(final_swan_art / f"{key}.png")
+            main = key in ("sephirot", "qliphoth")
+            scale = min((470 if main else 196) / sprite.w, (325 if main else 146) / sprite.h)
+            self.enemy_sprites[key] = EnemySprite(
+                sprite, round(sprite.w * scale), round(sprite.h * scale), 1.45 if main else 1,
+                trembles_on_defeat=main,
+            )
+        self.qliphoth_roar = p2d.load_image(str(final_swan_art / "qliphoth_roar.png"))
+        self.qliphoth_core = p2d.load_image(str(final_swan_art / "qliphoth_core.png"))
         for character_id in "ABCD":
             path = asset_root / "images" / "characters_5x" / f"{character_id}.png"
             self.portraits[character_id], self.defeat_sprites[character_id] = load_unit_sprites(path)
@@ -390,9 +416,9 @@ class BattleScreen:
         self._sync_selected_card_motion(battle, now)
         self.keyword_tooltips.clear()
         p2d.clear_canvas()
-        background = self.battle_background_for_floor(floor_number)
-        background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
-        self._draw_order(battle, now)
+        self._draw_battle_background(battle, now, floor_number)
+        if battle.phase not in BOSS_CINEMATIC_PHASES:
+            self._draw_order(battle, now)
         self._draw_battlefield(battle, now, floor_number)
         for index, relic_id in enumerate(battle.relic_ids[:MAX_RELICS]):
             self._draw_relic_slot(relic_id, 330 + index * 57, 12)
@@ -405,6 +431,21 @@ class BattleScreen:
             self._draw_round_intro(battle, now)
         p2d.update_canvas()
 
+    def _draw_battle_background(self, battle: Battle, now: float, floor_number: int) -> None:
+        background = self.battle_background_for_floor(floor_number)
+        boss = battle.final_boss
+        if not boss or (boss.stage == 1 and battle.phase != "boss_revival"):
+            background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+            return
+        self.final_boss_background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        if battle.phase == "boss_revival":
+            t = min(1.0, max(0.0, (now - boss.started_at - 0.22) / (REVIVAL_DURATION - 0.22)))
+            background.opacify(1 - t)
+            try:
+                background.draw(WIDTH // 2, HEIGHT // 2, round(WIDTH * (1 + t * 0.30)), round(HEIGHT * (1 + t * 0.30)))
+            finally:
+                background.opacify(1)
+
     def battle_background_for_floor(self, floor_number: int) -> p2d.Image:
         if floor_number == 3:
             return self.floor3_battle_background
@@ -414,7 +455,7 @@ class BattleScreen:
         elapsed = now - (battle.round_intro_until - battle.ROUND_INTRO_DURATION)
         progress = min(1.0, max(0.0, (elapsed - 0.08) / 0.32))
         scale = 1.0 - 0.13 * (1.0 - progress) ** 2
-        label = f"{battle.round}턴"
+        label = battle.round_label
         for color, outline in ((INK, 3), (GOLD, 0)):
             image = self._text_image(label, color, 56, bold=True, outline=outline)
             image.draw(WIDTH // 2, HEIGHT // 2, round(image.w * scale), round(image.h * scale))
@@ -438,6 +479,10 @@ class BattleScreen:
             "rest_lock": "휴식할 수 없습니다. 턴 종료 시 턴 수가 1 감소합니다.",
             "blind": "맹목을 건 상대만 공격할 수 있습니다. 그 상대가 쓰러지면 해제됩니다.",
             "time_stop": "다음 턴 동안 속도가 1이 됩니다." if effect.turns == 2 else "이번 턴 속도가 1입니다.",
+            "swan_watch": "다음 행동에 공격하면 손패를 1장 잃습니다.",
+            "swan_control": "다음 턴이 시작되면 기절합니다.",
+            "swan_hide": "다른 적이 살아 있는 동안 보스 본체를 공격 대상으로 고를 수 없습니다.",
+            "swan_fear": f"판정 구간 너비가 평소의 {effect.amount:.0%}로 좁아집니다.",
         }
         self.keyword_tooltips.append((rect, title, descriptions[effect.key]))
         return width
@@ -707,12 +752,14 @@ class BattleScreen:
         maximum = self._sync_order_scroll(battle)
         middle = (bottom + top) // 2
         self.image_stretched(self.order_rail, left, bottom, right - left, top - bottom)
-        self.text(left + 66, middle, f"{battle.round}턴", 24, GOLD, centered=True)
+        self.text(left + 66, middle, battle.round_label, 24, GOLD, centered=True)
         self.line(left + 109, bottom + 18, left + 109, top - 18, (115, 93, 63))
-        boss_double = battle.encounter_id == "floor2_boss" and battle.round == 1
-        self.text(192, middle + (10 if boss_double else 0), "행동 순서", 18, TEXT, centered=True)
-        if boss_double:
-            self.text(192, middle - 14, "보스 2회 행동", 13, CORAL, centered=True)
+        boss_actions = battle.final_boss.boss.actions_per_round if battle.final_boss else 0
+        if battle.encounter_id == "floor2_boss" and battle.round == 1:
+            boss_actions = 2
+        self.text(192, middle + (10 if boss_actions else 0), "행동 순서", 18, TEXT, centered=True)
+        if boss_actions:
+            self.text(192, middle - 14, f"보스 {boss_actions}회 행동", 13, CORAL, centered=True)
 
         lane_width = ORDER_LIST_RIGHT - ORDER_LIST_LEFT
         clip = p2d.SDL_Rect(
@@ -816,7 +863,8 @@ class BattleScreen:
     def _draw_battlefield(self, battle: Battle, now: float, floor_number: int = 1) -> None:
         left, bottom, right, field_top = BATTLEFIELD
         self.rect(left, bottom, right - left, field_top - bottom, (54, 66, 86), filled=False)
-        self.text(48, field_top - 20, f"{floor_number}층 · 전투", 16, MUTED)
+        stage_title = battle.final_boss.title if battle.final_boss else f"{floor_number}층 · 전투"
+        self.text(48, field_top - 20, stage_title, 16, MUTED)
         self.line(270, 187, 1170, 187, (44, 57, 77))
 
         self.party_display_positions = self._party_display_positions(battle)
@@ -850,8 +898,14 @@ class BattleScreen:
                 self._draw_incoming_target_arrow(battle)
         elif battle.phase == "result":
             self._draw_result(battle, now)
+        elif battle.phase == "boss_false_victory":
+            self._draw_end_card("전투 승리", "기계 백조를 쓰러뜨렸습니다.", True)
+            x1, y1, x2, y2 = BOSS_VICTORY_CONFIRM
+            self.panel(x1, y1, x2 - x1, y2 - y1, PANEL_LIGHT, GOLD)
+            self.text((x1 + x2) // 2, (y1 + y2) // 2, "확인", 18, GOLD, centered=True)
         elif battle.phase == "victory":
-            self._draw_end_card("전투 승리", f"{floor_number}층 맵으로 돌아갑니다.", True)
+            message = "기계 백조를 쓰러뜨렸습니다." if battle.final_boss else f"{floor_number}층 맵으로 돌아갑니다."
+            self._draw_end_card("전투 승리", message, True)
         elif battle.phase == "defeat":
             self._draw_end_card("전투 종료", "파티 전멸 · 메인 화면으로 돌아갑니다.", False)
         elif battle.phase == "player" and battle.selected_card:
@@ -1019,13 +1073,15 @@ class BattleScreen:
         target = battle.incoming_target
         if not target:
             return
-        hero_x, hero_y = self.party_display_positions.get(
-            target.unit_id,
-            PARTY_POSITIONS[min(battle.party.index(target), len(PARTY_POSITIONS) - 1)],
-        )
-        display_x, display_y, visual_scale = self._hero_visual_position(target, hero_x, hero_y)
-        arrow_center_x = round(display_x + 55 * visual_scale + 96)
-        self.image_flipped_horizontally(self.target_arrow, arrow_center_x, display_y, 120, 108)
+        targets = battle.living_party if battle.incoming_skill and battle.incoming_skill.effect_key in ALL_PARTY_ATTACKS else (target,)
+        for hero in targets:
+            hero_x, hero_y = self.party_display_positions.get(
+                hero.unit_id,
+                PARTY_POSITIONS[min(battle.party.index(hero), len(PARTY_POSITIONS) - 1)],
+            )
+            display_x, display_y, visual_scale = self._hero_visual_position(hero, hero_x, hero_y)
+            arrow_center_x = round(display_x + 55 * visual_scale + 96)
+            self.image_flipped_horizontally(self.target_arrow, arrow_center_x, display_y, 120, 108)
 
     def _draw_enemy(self, enemy: Enemy, battle: Battle, now: float) -> None:
         x, y = self._enemy_position(battle, enemy)
@@ -1040,6 +1096,9 @@ class BattleScreen:
         target = target or (enemy is battle.incoming_source and battle.phase == "enemy_skill_reveal")
         if enemy.alive and target:
             self.circle(x, y, 65 * scale, GOLD)
+        boss = battle.final_boss
+        if boss and enemy is boss.boss and self._draw_boss_transition(battle, now, x, foot_y, sprite):
+            return
         if not self._draw_unit_body(
             enemy, sprite.image, x, foot_y + sprite.height // 2, sprite.width, sprite.height, now,
             trembles_on_defeat=sprite.trembles_on_defeat,
@@ -1053,15 +1112,20 @@ class BattleScreen:
         self.text(x, foot_y - 64 * scale, stats, 11 * scale, MUTED, centered=True)
         chip_y = foot_y - 91 * scale
         if enemy.statuses.stun_immune:
-            self.panel(x - 52, chip_y - 15, 104, 30, INK, GOLD)
-            self.text(x, chip_y, STUN_IMMUNITY_LABEL, 17, GOLD, centered=True)
+            label = "기절 · 손실 면역" if boss and enemy is boss.boss else STUN_IMMUNITY_LABEL
+            width = 154 if boss and enemy is boss.boss else 104
+            self.panel(x - width // 2, chip_y - 15, width, 30, INK, GOLD)
+            self.text(x, chip_y, label, 16, GOLD, centered=True)
             self.keyword_tooltips.append((
-                (x - 52, chip_y - 15, x + 52, chip_y + 15), STUN_IMMUNITY_LABEL,
+                (x - width // 2, chip_y - 15, x + width // 2, chip_y + 15), label,
+                "본체는 기절과 손패 손실의 영향을 받지 않습니다." if label != STUN_IMMUNITY_LABEL else
                 "기절 효과를 막습니다. 기절을 부여하는 공격의 피해는 그대로 받습니다.",
             ))
             chip_y -= 36
         for i, effect in enumerate(enemy.statuses.snapshot()[:2]):
             self._draw_status_chip(x - 61 + i * 91, chip_y, effect, (110, 57, 68))
+        if boss:
+            self._draw_final_enemy_trait(battle, enemy, x, foot_y + sprite.height + 14)
         if enemy.alive and enemy.sprite_id == "heart":
             ratio = battle.HEART_DEFEAT_HEAL_RATIO
             label_y = foot_y + sprite.height + 16
@@ -1083,6 +1147,102 @@ class BattleScreen:
                 bounds, label,
                 f"{battle.PAWN_PROMOTION_ACTIONS}회 행동한 뒤 다음 턴에 프로모션을 사용해 자폭합니다.",
             ))
+
+    def _draw_final_enemy_trait(self, battle: Battle, enemy: Enemy, x: int, y: int) -> None:
+        boss = battle.final_boss
+        if enemy is boss.boss and enemy.alive:
+            reduction = sum(ally.alive for ally in boss.enemies[1:]) * 10
+            texts = [f"서브 유닛 방호 {reduction}%"]
+            active = [label for key, (label, _) in SUPPORT_EFFECTS.items() if boss.active(key, battle.round)]
+            if active:
+                texts.append(" · ".join(active))
+            label = " / ".join(texts)
+            detail = "서브 유닛이 생존한 수에 비례해 본체의 받는 피해가 감소합니다."
+        elif enemy.alive and enemy.unit_id == BASILEUS_ID:
+            label = f"자폭까지 {boss.fuse(battle.round)}턴"
+            detail = "바실리우스가 생존하면 본체 피해가 99.99% 감소합니다. 베르사유는 모든 아군을 공격합니다."
+        elif not enemy.alive and enemy.unit_id in boss.revive_at:
+            label = f"부활까지 {max(0, boss.revive_at[enemy.unit_id] - battle.round)}턴"
+            detail = "부활 턴이 시작되면 최대 체력으로 전장에 돌아옵니다."
+        else:
+            return
+        width = max(138, len(label) * 12 + 16)
+        self.panel(x - width // 2, y - 12, width, 24, INK, CORAL)
+        self.text(x, y, label, 13, GOLD, centered=True)
+        self.keyword_tooltips.append(((x - width // 2, y - 12, x + width // 2, y + 12), label, detail))
+
+    def _draw_boss_transition(self, battle: Battle, now: float, x: int, foot: int, sprite: EnemySprite) -> bool:
+        boss = battle.final_boss
+        if boss.stage == 1 and not boss.boss.alive and battle.phase != "boss_revival":
+            grayscale = self.defeat_sprites["sephirot"]
+            grayscale.opacify(0.68)
+            try:
+                falling = self._draw_unit_body(
+                    boss.boss, sprite.image, x, foot + sprite.height // 2, sprite.width, sprite.height, now,
+                    trembles_on_defeat=True,
+                )
+            finally:
+                grayscale.opacify(1)
+            if not falling:
+                self._draw_qliphoth_core(x - 34, foot + 53, 72, 78)
+            return True
+        if battle.phase not in ("boss_revival", "boss_roar"):
+            return False
+        elapsed = max(0.0, now - boss.started_at)
+        rising = battle.phase == "boss_revival"
+        if rising:
+            progress = min(1.0, max(0.0, (elapsed - 0.25) / (REVIVAL_DURATION - 0.25)))
+            height_scale = max(0.01, progress * progress)
+            frame = 0
+        else:
+            height_scale = 1.0
+            frame = ROAR_FRAMES[min(len(ROAR_FRAMES) - 1, int(elapsed * ROAR_FPS))]
+        art = self.enemy_sprites["qliphoth"]
+        frame_w, frame_h = 768, 512
+        self.qliphoth_roar.clip_draw(
+            frame % 4 * frame_w, self.qliphoth_roar.h - (frame // 4 + 1) * frame_h,
+            frame_w, frame_h,
+            round(x * SCALE_X), round((foot + art.height * height_scale / 2) * SCALE_Y),
+            round(art.width * SCALE_Y * frame_w / (1547 * 0.455)),
+            max(1, round(art.height * SCALE_Y * height_scale * frame_h / (1016 * 0.455))),
+        )
+        # The sheet deliberately omits the core so it can rise from the remains as a separate layer.
+        if rising:
+            core_x = x - 34 + (34 - 22) * progress
+            core_y = foot + 53 + art.height * 0.48 * progress
+        else:
+            # The beak travels up and right during the roar, then returns to its standing position.
+            dx, dy = self._roar_core_offset(frame)
+            core_x = x + art.width * (818 + dx - 1547 / 2) / 1547 * SCALE_Y / SCALE_X
+            core_y = foot + art.height * (1 - (280 + dy) / 1016)
+        self._draw_qliphoth_core(core_x, core_y, round(art.width * 180 / 1547), round(art.height * 194 / 1016))
+        if rising:
+            for i in range(28):
+                fraction = (elapsed * (0.65 + i % 5 * 0.07) + i * 0.104) % 1
+                radius = 45 + 125 * (1 - fraction)
+                angle = i * 2.4 + elapsed
+                px = round(core_x + math.cos(angle) * radius)
+                py = round(foot + fraction * (90 + art.height * 0.65) + math.sin(angle) * radius * 0.32)
+                edge = 2 + i % 5
+                self.rect(px, py, edge, edge, (13 + i % 3 * 7, 12, 21 + i % 4 * 8))
+        return True
+
+    def _draw_qliphoth_core(self, x: float, y: float, width: int, height: int) -> None:
+        self.qliphoth_core.clip_draw(
+            728, 1016 - 378, 180, 194, round(x * SCALE_X), round(y * SCALE_Y),
+            round(width * SCALE_Y), round(height * SCALE_Y),
+        )
+
+    @staticmethod
+    def _roar_core_offset(frame: int) -> tuple[float, float]:
+        keys = ((0, -86, 97), (4, -92, 106), (9, 20, -41), (11, 38, -70),
+                (14, 38, -70), (16, 22, -39), (21, -8, 17), (23, 0, 0))
+        for (start, x1, y1), (end, x2, y2) in zip(keys, keys[1:]):
+            if frame <= end:
+                t = (frame - start) / (end - start)
+                t = t * t * (3 - 2 * t)
+                return x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+        return 0, 0
 
     def _draw_attack_effect(self, battle: Battle, now: float) -> None:
         effect = battle.attack_effect
@@ -1247,9 +1407,11 @@ class BattleScreen:
                     f"피해 {int(skill.splash_ratio * 100)}%를 분산",
                     "다른 아군 1명에게",
                 ]
+            elif battle.final_boss:
+                description_lines = textwrap.wrap(skill.description, width=14)[:4]
             else:
                 description_lines = self._card_description_lines(skill, "아군")
-            description_start_y = visual_bottom + (68 if len(description_lines) > 2 else 58 if len(description_lines) > 1 else 51) * content_scale
+            description_start_y = visual_bottom + (78 if len(description_lines) == 4 else 68 if len(description_lines) > 2 else 58 if len(description_lines) > 1 else 51) * content_scale
             for line_index, line in enumerate(description_lines):
                 self.text(
                     center_x,
@@ -1259,10 +1421,15 @@ class BattleScreen:
                     TEXT,
                     centered=True,
                 )
+            summary = f"×{skill.power * battle.card_damage_scale:.2f} · {skill.short_effect()}"
+            if skill.effect_key in SUPPORT_EFFECTS:
+                summary = "지원"
+            elif skill.effect_key == "swan_versailles":
+                summary = "999 피해 · 자폭"
             self.text(
                 center_x,
                 visual_bottom + 20 * content_scale,
-                f"×{skill.power * battle.card_damage_scale:.2f} · {skill.short_effect()}",
+                summary,
                 max(9, round(10 * content_scale)),
                 MINT if skill.status_key else MUTED,
                 centered=True,
@@ -1281,7 +1448,14 @@ class BattleScreen:
             skill = battle.incoming_skill.name if battle.incoming_skill else "공격"
             target = battle.incoming_target.name if battle.incoming_target else "아군"
             self.text(TIMING_CENTER_X, 612, f"{source} · {skill}", 22, CORAL, centered=True)
-            self.text(TIMING_CENTER_X, 580, f"{target} 방어 · 입력 성공 시 피해 50% 감소", 15, TEXT, centered=True)
+            effect = battle.incoming_skill.effect_key
+            if effect in ALL_PARTY_ATTACKS:
+                target = "아군 전체"
+            defense_tip = {
+                "swan_execute": "PERFECT 시 66% 감소",
+                "swan_veils": "PERFECT 시 피해 1",
+            }.get(effect, "입력 성공 시 피해 50% 감소")
+            self.text(TIMING_CENTER_X, 580, f"{target} 방어 · {defense_tip}", 15, TEXT, centered=True)
             if battle.incoming_skill.hit_count > 1:
                 hit = battle.attack_hit_index + 1
                 self.text(TIMING_CENTER_X, 551, f"방어 {hit}/{battle.incoming_skill.hit_count}", 13, CORAL, centered=True)
@@ -1587,6 +1761,10 @@ class BattleScreen:
     def handle_mouse_click(self, battle: Battle, x: int, y: int) -> None:
         """Handle mouse selection and targeting."""
         self.order_drag_x = None
+        if battle.phase == "boss_false_victory":
+            if self._inside(x, y, BOSS_VICTORY_CONFIRM):
+                battle.confirm_boss_victory()
+            return
         if self._inside(x, y, ORDER_BOX):
             if ORDER_LIST_LEFT <= x <= ORDER_LIST_RIGHT and self._sync_order_scroll(battle) > 0:
                 self.order_drag_x = x
@@ -1644,6 +1822,8 @@ class BattleScreen:
     def _formation_sprite(self, battle: Battle, enemy: Enemy) -> EnemySprite:
         sprite = self.enemy_sprites[enemy.sprite_id]
         count = len(battle.enemies)
+        if battle.final_boss:
+            return sprite
         if battle.encounter_id == "floor3_pieces":
             return replace(sprite, width=round(sprite.width * 1.5), height=round(sprite.height * 1.5))
         if count < 3:
@@ -1665,6 +1845,8 @@ class BattleScreen:
 
     def _enemy_position(self, battle: Battle, enemy: Enemy) -> tuple[int, int]:
         index = battle.enemies.index(enemy)
+        if battle.final_boss:
+            return FINAL_BOSS_POSITIONS[index]
         count = len(battle.enemies)
         if count >= 3:
             if index == 0:

@@ -24,13 +24,17 @@ class StatusEffect:
             "rest_lock": "강박",
             "blind": "맹목",
             "time_stop": "시간 정지",
+            "swan_watch": "감시",
+            "swan_control": "통제",
+            "swan_hide": "은닉",
+            "swan_fear": "공포",
         }[self.key]
 
     @property
     def badge_text(self) -> str:
         if self.key == "time_stop":
             return f"{self.label} 1턴"
-        if self.key in ("bleed", "slow", "rest_lock", "blind"):
+        if self.key in ("bleed", "slow", "rest_lock", "blind", "swan_hide", "swan_fear"):
             return f"{self.label} {self.turns}턴"
         if self.key == "vulnerable":
             return f"{self.label} {self.hits}회"
@@ -46,6 +50,10 @@ class StatusEffect:
             "rest_lock": f"휴식 불가 · {self.turns}T",
             "blind": f"지정된 상대만 공격 · {self.turns}T",
             "time_stop": "다음 턴 속도 1",
+            "swan_watch": "다음 행동이 공격이면 손패 1장 손실",
+            "swan_control": "다음 턴 시작 시 기절",
+            "swan_hide": "본체 지정 불가",
+            "swan_fear": "타이밍 판정 범위 감소",
         }
         return f"{self.label} {details[self.key]}"
 
@@ -70,7 +78,7 @@ class StatusCollection:
         if key == "bleed" and old:
             old.amount += amount
             old.turns = max(old.turns, turns)
-        elif key == "blind":
+        elif key in ("blind", "swan_hide"):
             self.effects[key] = StatusEffect(key, turns=turns, target_id=target_id)
         elif key == "vulnerable":
             self.effects[key] = StatusEffect(key, turns=1, amount=amount, hits=max(1, hits))
@@ -100,7 +108,7 @@ class StatusCollection:
         """Apply end-of-round effects and age the effects with durations."""
         bleed_damage = 0
         removed: list[str] = []
-        for key in ("bleed", "slow", "rest_lock", "blind", "time_stop"):
+        for key in ("bleed", "slow", "rest_lock", "blind", "time_stop", "swan_hide", "swan_fear"):
             effect = self.effects.get(key)
             if not effect:
                 continue

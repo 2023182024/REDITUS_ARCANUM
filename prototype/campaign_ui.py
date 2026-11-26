@@ -384,7 +384,7 @@ class CampaignScreen(BattleScreen):
             self.line(x + 26, seal_y - 12, x + 34, seal_y - 2, TEXT)
         self.image_stretched(self.map_nameplate, x - 90, y - 58, 180, 55)
         self.text(x, y - 22, label, 21, SEPIA, centered=True)
-        status = "봉인" if node.node_id == "boss3" else {"available": "진행 가능", "cleared": "완료", "locked": "잠김"}[state]
+        status = {"available": "진행 가능", "cleared": "완료", "locked": "잠김"}[state]
         self.text(x, y - 40, f"{node.title} · {status}", 14, SEPIA, centered=True)
 
     def _draw_deck_preview(self, character_id: str, deck_cards: list[SkillCard] | None) -> None:
@@ -978,7 +978,7 @@ class CampaignScreen(BattleScreen):
         self.circle(720, 565, 190, (47, 43, 38), filled=True)
         is_final = floor_number == 3
         self.text(720, 620, f"{floor_number}층 클리어", 38, GOLD, centered=True)
-        self.text(720, 558, "프로토타입을 완료했습니다." if is_final else f"{floor_number + 1}층으로 진입할 준비가 되었습니다.", 17, TEXT, centered=True)
+        self.text(720, 558, "기계 백조를 쓰러뜨렸습니다." if is_final else f"{floor_number + 1}층으로 진입할 준비가 되었습니다.", 17, TEXT, centered=True)
         self.text(720, 518, f"보유 코인 {coins}", 15, GOLD, centered=True)
         self.panel(self.complete_rect[0], self.complete_rect[1], self.complete_rect[2] - self.complete_rect[0], self.complete_rect[3] - self.complete_rect[1], (52, 48, 42), GOLD)
         self.text(720, 278, "타이틀로" if is_final else f"{floor_number + 1}층으로 진입", 20, GOLD, centered=True)

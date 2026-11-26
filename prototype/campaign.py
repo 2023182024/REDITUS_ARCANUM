@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from final_boss import ENCOUNTER_ID
 from units import FLOOR_THREE_UNITS
 
 
@@ -140,7 +141,7 @@ class FloorTwo:
 
 
 class FloorThree(FloorTwo):
-    """The final floor's route up to the sealed boss chamber."""
+    """The final floor and the mechanical swan chamber."""
 
     floor_number = 3
     floor_title = "3층 · 뒤틀린 전당"
@@ -175,7 +176,7 @@ class FloorThree(FloorTwo):
             "late_reward": MapNode("late_reward", "봉인된 보물함", "reward", right, 1465, ("archive_elite",), starred=True),
             "archive_elite": MapNode("archive_elite", "2층의 강적", "elite", right, 1630, ("shop_b",), encounter_id="floor3_rematch_2"),
             "shop_b": MapNode("shop_b", "마지막 상점", "shop", center, 1960, ("boss3",)),
-            "boss3": MapNode("boss3", "기계 백조", "boss", center, 2125),
+            "boss3": MapNode("boss3", "기계 백조", "boss", center, 2125, encounter_id=ENCOUNTER_ID),
         }
         self.edges = tuple((node.node_id, target) for node in self.nodes.values() for target in node.next_nodes)
         self.is_complete = False

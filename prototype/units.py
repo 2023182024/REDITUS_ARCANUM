@@ -45,9 +45,9 @@ class Combatant:
         weak = self.statuses.get("weak")
         return max(0.45, 1 - weak.amount) if weak else 1.0
 
-    def receive_hit(self, damage: float) -> int:
+    def receive_hit(self, damage: float, *, fixed: bool = False) -> int:
         vulnerable = self.statuses.consume("vulnerable")
-        if vulnerable:
+        if vulnerable and not fixed:
             damage *= 1 + vulnerable.amount
         amount = max(1, round(damage))
         self.hp = max(0, self.hp - amount)
