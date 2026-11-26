@@ -31,6 +31,7 @@ CARD_POSITIONS = tuple(
 )
 REST_RECT = (625 + HAND_OFFSET_X, 10, 625 + HAND_OFFSET_X + CARD_W, 10 + CARD_H)
 ENEMY_POSITIONS = ((1270, 585), (1270, 335))
+FLOOR_THREE_PAIR_POSITIONS = ((1290, 628), (1134, 335))
 TWIN_GUARD_POSITIONS = ((1290, 655), (1126, 365))
 FORMATION_FRONT = (1145, 440)
 FORMATION_REAR_X = 1298
@@ -1635,6 +1636,8 @@ class BattleScreen:
     def _formation_sprite(self, battle: Battle, enemy: Enemy) -> EnemySprite:
         sprite = self.enemy_sprites[enemy.sprite_id]
         count = len(battle.enemies)
+        if battle.encounter_id == "floor3_pieces":
+            return replace(sprite, width=round(sprite.width * 1.5), height=round(sprite.height * 1.5))
         if count < 3:
             return sprite
 
@@ -1662,7 +1665,9 @@ class BattleScreen:
             return FORMATION_REAR_X, round(FORMATION_REAR_TOP + progress * (FORMATION_REAR_BOTTOM - FORMATION_REAR_TOP))
 
         positions = ENEMY_POSITIONS
-        if battle.encounter_id == "floor3_twins":
+        if battle.encounter_id == "floor3_pieces":
+            positions = FLOOR_THREE_PAIR_POSITIONS
+        elif battle.encounter_id == "floor3_twins":
             positions = TWIN_GUARD_POSITIONS
         x, y = positions[index]
         sprite = self.enemy_sprites[enemy.sprite_id]
