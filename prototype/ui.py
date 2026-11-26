@@ -13,7 +13,10 @@ import pico2d as p2d
 
 from battle import Battle, TurnEntry
 from cards import FLOOR_THREE_SKILLS, SkillCard
-from final_boss import ALL_PARTY_ATTACKS, BASILEUS_ID, REVIVAL_DURATION, ROAR_FPS, ROAR_FRAMES, SUPPORT_EFFECTS
+from final_boss import (
+    ALL_PARTY_ATTACKS, BASILEUS_ID, BLADE_ID, REVIVAL_DURATION, ROAR_FPS,
+    ROAR_FRAMES, SERPENT_ID, SUPPORT_EFFECTS,
+)
 from relics import MAX_RELICS, RELIC_BY_ID
 from unit_sprites import UnitSpritePose, load_unit_sprites
 from units import Combatant, Enemy, PlayerCharacter
@@ -40,7 +43,18 @@ FORMATION_REAR_X = 1298
 FORMATION_REAR_TOP, FORMATION_REAR_BOTTOM = 686, 205
 ENEMY_FOOT_OFFSET = 72
 ELITE_BOSS_Y_OFFSET = 48
-FINAL_BOSS_POSITIONS = ((1060, 461), (1290, 721), (1290, 495), (1290, 270))
+FINAL_BOSS_SUPPORT_POSITIONS = {
+    SERPENT_ID: (440, 669),
+    BASILEUS_ID: (440, 357),
+    BLADE_ID: (440, 176),
+}
+# Visible sprite bounds in source pixels (alpha >= 32), excluding transparent padding.
+FINAL_BOSS_ART_BOUNDS = {"sephirot": (203, 14, 1421, 956), "qliphoth": (58, 15, 1475, 980)}
+FINAL_BOSS_TARGET = (1080, 270)
+FINAL_BOSS_HUD = (1220, 188)
+FINAL_BOSS_PARTY_COLUMN_X = 210
+FINAL_BOSS_PARTY_FOCUS = (318, 503)
+FINAL_BOSS_PARTY_FOCUS_SCALE = 1.43
 BOSS_VICTORY_CONFIRM = (636, 480, 804, 528)
 BOSS_CINEMATIC_PHASES = {"boss_collapse", "boss_false_victory", "boss_revival", "boss_roar"}
 PARTY_POSITIONS = ((230, 690), (230, 510), (230, 330), (230, 150))
@@ -236,8 +250,12 @@ class BattleScreen:
         final_swan_art = asset_root / "images" / "enemies" / "boss" / "final_swan"
         for key in ("sephirot", "qliphoth", "left_serpent", "right_blade", "left_serpent_dark", "right_blade_dark", "basileus"):
             sprite, self.defeat_sprites[key] = load_unit_sprites(final_swan_art / f"{key}.png")
-            main = key in ("sephirot", "qliphoth")
-            scale = min((470 if main else 196) / sprite.w, (325 if main else 146) / sprite.h)
+            main = key in FINAL_BOSS_ART_BOUNDS
+            if main:
+                _, top, _, bottom = FINAL_BOSS_ART_BOUNDS[key]
+                scale = (BATTLEFIELD[3] - BATTLEFIELD[1]) / (bottom - top)
+            else:
+                scale = min(166 / sprite.w, 126 / sprite.h)
             self.enemy_sprites[key] = EnemySprite(
                 sprite, round(sprite.w * scale), round(sprite.h * scale), 1.45 if main else 1,
                 trembles_on_defeat=main,
@@ -872,7 +890,7 @@ class BattleScreen:
             hero_x, hero_y = self.party_display_positions[hero.unit_id]
             self._draw_hero(hero, hero_x, hero_y, battle, now)
         enemies = battle.enemies
-        if len(enemies) >= 3:
+        if not battle.final_boss and len(enemies) >= 3:
             enemies = enemies[1:] + enemies[:1]
         for enemy in enemies:
             self._draw_enemy(enemy, battle, now)
@@ -911,9 +929,11 @@ class BattleScreen:
         elif battle.phase == "player" and battle.selected_card:
             target = self._focused_enemy(battle)
             if target:
-                target_x, target_y = self._enemy_position(battle, target)
+                target_x, target_y = self._enemy_target_position(battle, target)
                 sprite = self._formation_sprite(battle, target)
-                self._draw_target_arrow(target_x - max(100, sprite.half_width + 10), target_y)
+                main = battle.final_boss and target is battle.final_boss.boss
+                offset = 105 if main else max(100, sprite.half_width + 10)
+                self._draw_target_arrow(target_x - offset, target_y)
 
     def _draw_selected_target_card(self, battle: Battle, now: float) -> None:
         hero = battle.active
@@ -950,7 +970,7 @@ class BattleScreen:
         active = hero is battle.active
         border = GOLD if active else hero.accent
         glow = (34, 42, 57) if not active else (55, 51, 42)
-        display_x, display_y, visual_scale = self._hero_visual_position(hero, x, y)
+        display_x, display_y, visual_scale = self._hero_visual_position(hero, x, y, battle)
         radius = round(60 * visual_scale)
         self.circle(display_x, display_y, radius, glow, filled=True)
         if hero.alive:
@@ -1006,7 +1026,14 @@ class BattleScreen:
             and 0 <= now - effect.started_at < ATTACK_SPRITE_DURATION
         )
 
+    @staticmethod
+    def _party_slot(battle: Battle, index: int) -> tuple[int, int]:
+        x, y = PARTY_POSITIONS[min(index, len(PARTY_POSITIONS) - 1)]
+        return (FINAL_BOSS_PARTY_COLUMN_X if battle.final_boss else x), y
+
     def _party_display_positions(self, battle: Battle) -> dict[str, tuple[int, int]]:
+        if battle.final_boss:
+            return {hero.unit_id: self._party_slot(battle, index) for index, hero in enumerate(battle.party)}
         if battle.active and battle.active.side == "player":
             positions = {
                 hero.unit_id: PARTY_POSITIONS[min(index, len(PARTY_POSITIONS) - 1)]
@@ -1028,44 +1055,47 @@ class BattleScreen:
         }
 
     def _hero_visual_position(
-        self, hero: PlayerCharacter, x: int, y: int
+        self, hero: PlayerCharacter, x: int, y: int, battle: Battle,
     ) -> tuple[int, int, float]:
         focus_progress = max(0.0, min(1.0, self.turn_focus_progress.get(hero.unit_id, 0.0)))
-        focus_x, focus_y = TURN_FOCUS_CENTER
+        focus_x, focus_y = FINAL_BOSS_PARTY_FOCUS if battle.final_boss else TURN_FOCUS_CENTER
         move_progress = min(1.0, focus_progress / 0.48)
         move_eased = 1.0 - (1.0 - move_progress) ** 3
         zoom_progress = max(0.0, min(1.0, (focus_progress - 0.48) / 0.52))
         zoom_eased = zoom_progress * zoom_progress * (3.0 - 2.0 * zoom_progress)
         display_x = round(x + (focus_x - x) * move_eased)
         display_y = round(y + (focus_y - y) * zoom_eased)
-        visual_scale = 1.0 + (TURN_FOCUS_SCALE - 1.0) * zoom_eased
+        focus_scale = FINAL_BOSS_PARTY_FOCUS_SCALE if battle.final_boss else TURN_FOCUS_SCALE
+        visual_scale = 1.0 + (focus_scale - 1.0) * zoom_eased
         return display_x, display_y, visual_scale
 
     def _draw_active_hero_stats(self, hero: PlayerCharacter, battle: Battle) -> None:
         hero_index = battle.party.index(hero)
-        base_x, base_y = PARTY_POSITIONS[min(hero_index, len(PARTY_POSITIONS) - 1)]
-        display_x, display_y, visual_scale = self._hero_visual_position(hero, base_x, base_y)
+        base_x, base_y = self._party_slot(battle, hero_index)
+        display_x, display_y, visual_scale = self._hero_visual_position(hero, base_x, base_y, battle)
         portrait_bottom = display_y - 82.5 * visual_scale
         panel_top = round(portrait_bottom - 12)
-        panel_height = 116
-        panel_width = 230
+        compact = battle.final_boss is not None
+        panel_height, panel_width = (94, 164) if compact else (116, 230)
         left = display_x - panel_width // 2
         bottom = panel_top - panel_height
         self.panel(left, bottom, panel_width, panel_height, (18, 24, 37), hero.accent)
-        self.text(display_x, panel_top - 20, hero.name, 17, hero.accent, centered=True)
-        self._bar(left + 40, panel_top - 45, panel_width - 80, 8, hero.hp / hero.max_hp, hero.accent)
-        self.text(display_x, panel_top - 61, f"HP  {hero.hp} / {hero.max_hp}", 14, TEXT, centered=True)
+        self.text(display_x, panel_top - (12 if compact else 20), hero.name, 14 if compact else 17, hero.accent, centered=True)
+        bar_margin = 27 if compact else 40
+        self._bar(left + bar_margin, panel_top - (31 if compact else 45), panel_width - bar_margin * 2, 7 if compact else 8, hero.hp / hero.max_hp, hero.accent)
+        self.text(display_x, panel_top - (43 if compact else 61), f"HP  {hero.hp} / {hero.max_hp}", 12 if compact else 14, TEXT, centered=True)
         self.text(
             display_x,
-            panel_top - 82,
+            panel_top - (57 if compact else 82),
             f"공격력  {round(battle.effective_attack(hero))}     속도  {self._speed_label(battle, hero)}",
-            14,
+            11 if compact else 14,
             MUTED,
             centered=True,
         )
         effects = hero.statuses.snapshot()[:1]
         if effects:
-            self._draw_status_chip(left + panel_width - 145, bottom + 14, effects[0], (99, 58, 70))
+            status_x = left + (9 if compact else panel_width - 145)
+            self._draw_status_chip(status_x, bottom + 14, effects[0], (99, 58, 70))
         if hero.unit_id == "D" and hero.perfect_stacks:
             self._draw_chip(left + panel_width - 65, bottom + 14, f"P+{hero.perfect_stacks}", (99, 81, 43))
 
@@ -1077,9 +1107,9 @@ class BattleScreen:
         for hero in targets:
             hero_x, hero_y = self.party_display_positions.get(
                 hero.unit_id,
-                PARTY_POSITIONS[min(battle.party.index(hero), len(PARTY_POSITIONS) - 1)],
+                self._party_slot(battle, battle.party.index(hero)),
             )
-            display_x, display_y, visual_scale = self._hero_visual_position(hero, hero_x, hero_y)
+            display_x, display_y, visual_scale = self._hero_visual_position(hero, hero_x, hero_y, battle)
             arrow_center_x = round(display_x + 55 * visual_scale + 96)
             self.image_flipped_horizontally(self.target_arrow, arrow_center_x, display_y, 120, 108)
 
@@ -1094,17 +1124,22 @@ class BattleScreen:
             and battle.phase in ("attack_timing", "hold_wait", "hold_timing", "multi_hit_pause", "result")
         )
         target = target or (enemy is battle.incoming_source and battle.phase == "enemy_skill_reveal")
-        if enemy.alive and target:
-            self.circle(x, y, 65 * scale, GOLD)
         boss = battle.final_boss
-        if boss and enemy is boss.boss and self._draw_boss_transition(battle, now, x, foot_y, sprite):
+        main = boss and enemy is boss.boss
+        marker_x, marker_y = self._enemy_target_position(battle, enemy)
+        if enemy.alive and target and not main:
+            self.circle(marker_x, marker_y, 65 * scale, GOLD)
+        if main and self._draw_boss_transition(battle, now, x, foot_y, sprite):
             return
         if not self._draw_unit_body(
             enemy, sprite.image, x, foot_y + sprite.height // 2, sprite.width, sprite.height, now,
             trembles_on_defeat=sprite.trembles_on_defeat,
         ):
-            self.circle(x, y, 40, (72, 68, 81), filled=True)
-            self.text(x, y, "DOWN", 14, MUTED, centered=True)
+            self.circle(marker_x, marker_y, 40, (72, 68, 81), filled=True)
+            self.text(marker_x, marker_y, "DOWN", 14, MUTED, centered=True)
+        if main:
+            x, foot_y = FINAL_BOSS_HUD
+            self.panel(x - 155, 9, 310, foot_y - 9, INK, GOLD if target else LINE)
         self.text(x, foot_y - 20 * scale, enemy.name, 18 * scale, GOLD if target and enemy.alive else TEXT, centered=True)
         bar_offset = 45 if scale > 1 else 41
         self._bar(x - 66 * scale, foot_y - bar_offset * scale, 132 * scale, 9 * scale, enemy.hp / enemy.max_hp, CORAL)
@@ -1125,7 +1160,8 @@ class BattleScreen:
         for i, effect in enumerate(enemy.statuses.snapshot()[:2]):
             self._draw_status_chip(x - 61 + i * 91, chip_y, effect, (110, 57, 68))
         if boss:
-            self._draw_final_enemy_trait(battle, enemy, x, foot_y + sprite.height + 14)
+            trait_y = foot_y + 17 if main else foot_y + sprite.height + 14
+            self._draw_final_enemy_trait(battle, enemy, x, trait_y)
         if enemy.alive and enemy.sprite_id == "heart":
             ratio = battle.HEART_DEFEAT_HEAL_RATIO
             label_y = foot_y + sprite.height + 16
@@ -1184,7 +1220,7 @@ class BattleScreen:
             finally:
                 grayscale.opacify(1)
             if not falling:
-                self._draw_qliphoth_core(x - 34, foot + 53, 72, 78)
+                self._draw_qliphoth_core(x - 34, BATTLEFIELD[1] + 60, 72, 78)
             return True
         if battle.phase not in ("boss_revival", "boss_roar"):
             return False
@@ -1198,31 +1234,39 @@ class BattleScreen:
             height_scale = 1.0
             frame = ROAR_FRAMES[min(len(ROAR_FRAMES) - 1, int(elapsed * ROAR_FPS))]
         art = self.enemy_sprites["qliphoth"]
+        standing_x, standing_y = self._final_boss_art_position("qliphoth", art)
+        standing_foot = standing_y - art.foot_offset
+        # Leave room for the outstretched wings, then return to the exact standing anchor.
+        settle = max(0.0, (frame - 17) / 6)
+        art_scale = 0.86 + 0.14 * settle
+        anim_x = standing_x - 14 * (1 - settle)
+        anim_foot = (BATTLEFIELD[1] + 18) * (1 - settle) + standing_foot * settle
         frame_w, frame_h = 768, 512
         self.qliphoth_roar.clip_draw(
             frame % 4 * frame_w, self.qliphoth_roar.h - (frame // 4 + 1) * frame_h,
             frame_w, frame_h,
-            round(x * SCALE_X), round((foot + art.height * height_scale / 2) * SCALE_Y),
-            round(art.width * SCALE_Y * frame_w / (1547 * 0.455)),
-            max(1, round(art.height * SCALE_Y * height_scale * frame_h / (1016 * 0.455))),
+            round(anim_x * SCALE_X), round((anim_foot + art.height * art_scale * height_scale / 2) * SCALE_Y),
+            round(art.width * art_scale * SCALE_Y * frame_w / (1547 * 0.455)),
+            max(1, round(art.height * art_scale * SCALE_Y * height_scale * frame_h / (1016 * 0.455))),
         )
         # The sheet deliberately omits the core so it can rise from the remains as a separate layer.
+        dx, dy = self._roar_core_offset(frame)
+        core_x = anim_x + art.width * art_scale * (818 + dx - 1547 / 2) / 1547 * SCALE_Y / SCALE_X
+        core_y = anim_foot + art.height * art_scale * (1 - (280 + dy) / 1016)
+        core_w, core_h = art.width * art_scale * 180 / 1547, art.height * art_scale * 194 / 1016
         if rising:
-            core_x = x - 34 + (34 - 22) * progress
-            core_y = foot + 53 + art.height * 0.48 * progress
-        else:
-            # The beak travels up and right during the roar, then returns to its standing position.
-            dx, dy = self._roar_core_offset(frame)
-            core_x = x + art.width * (818 + dx - 1547 / 2) / 1547 * SCALE_Y / SCALE_X
-            core_y = foot + art.height * (1 - (280 + dy) / 1016)
-        self._draw_qliphoth_core(core_x, core_y, round(art.width * 180 / 1547), round(art.height * 194 / 1016))
+            core_x = (x - 34) * (1 - progress) + core_x * progress
+            core_y = (BATTLEFIELD[1] + 60) * (1 - progress) + core_y * progress
+            core_w = 72 * (1 - progress) + core_w * progress
+            core_h = 78 * (1 - progress) + core_h * progress
+        self._draw_qliphoth_core(core_x, core_y, round(core_w), round(core_h))
         if rising:
             for i in range(28):
                 fraction = (elapsed * (0.65 + i % 5 * 0.07) + i * 0.104) % 1
                 radius = 45 + 125 * (1 - fraction)
                 angle = i * 2.4 + elapsed
                 px = round(core_x + math.cos(angle) * radius)
-                py = round(foot + fraction * (90 + art.height * 0.65) + math.sin(angle) * radius * 0.32)
+                py = round(anim_foot + fraction * (90 + art.height * 0.65) + math.sin(angle) * radius * 0.32)
                 edge = 2 + i % 5
                 self.rect(px, py, edge, edge, (13 + i % 3 * 7, 12, 21 + i % 4 * 8))
         return True
@@ -1306,9 +1350,9 @@ class BattleScreen:
         hero_index = battle.party.index(source)
         base_x, base_y = self.party_display_positions.get(
             source.unit_id,
-            PARTY_POSITIONS[min(hero_index, len(PARTY_POSITIONS) - 1)],
+            self._party_slot(battle, hero_index),
         )
-        source_x, source_y, visual_scale = self._hero_visual_position(source, base_x, base_y)
+        source_x, source_y, visual_scale = self._hero_visual_position(source, base_x, base_y, battle)
         target_x, _ = self._unit_position(battle, target)
         direction = 1 if target_x >= source_x else -1
         x = source_x + direction * lunge_offsets[frame_index]
@@ -1348,11 +1392,11 @@ class BattleScreen:
         if unit.side == "player":
             base_x, base_y = self.party_display_positions.get(
                 unit.unit_id,
-                PARTY_POSITIONS[min(battle.party.index(unit), len(PARTY_POSITIONS) - 1)],
+                self._party_slot(battle, battle.party.index(unit)),
             )
-            display_x, display_y, _ = self._hero_visual_position(unit, base_x, base_y)
+            display_x, display_y, _ = self._hero_visual_position(unit, base_x, base_y, battle)
             return display_x, display_y
-        return self._enemy_position(battle, unit)
+        return self._enemy_target_position(battle, unit)
 
     def _bar(self, x: int, y: int, w: int, h: int, ratio: float, color: tuple[int, int, int]) -> None:
         self.rect(x, y, w, h, (43, 49, 62))
@@ -1590,10 +1634,10 @@ class BattleScreen:
                 prompt = f"맹목 · {target.name}만 공격 가능"
         self.text(hand_center_x, 773, f"{hero.name} · {prompt}", 14, hero.accent, centered=True)
         hero_index = battle.party.index(hero)
-        hero_x, hero_y = PARTY_POSITIONS[min(hero_index, len(PARTY_POSITIONS) - 1)]
+        hero_x, hero_y = self._party_slot(battle, hero_index)
         focus_progress = self.turn_focus_progress.get(hero.unit_id, 0.0)
         focus_eased = focus_progress * focus_progress * (3.0 - 2.0 * focus_progress)
-        focus_x, focus_y = TURN_FOCUS_CENTER
+        focus_x, focus_y = FINAL_BOSS_PARTY_FOCUS if battle.final_boss else TURN_FOCUS_CENTER
         origin_x = round(hero_x + (focus_x - hero_x) * focus_eased)
         origin_y = round(hero_y + (focus_y - hero_y) * focus_eased)
         returning_keys = {
@@ -1844,9 +1888,11 @@ class BattleScreen:
         return max(sprite.half_width, round(name.w / (2 * SCALE_X)), 66 * sprite.size_multiplier)
 
     def _enemy_position(self, battle: Battle, enemy: Enemy) -> tuple[int, int]:
-        index = battle.enemies.index(enemy)
         if battle.final_boss:
-            return FINAL_BOSS_POSITIONS[index]
+            if enemy is battle.final_boss.boss:
+                return self._final_boss_art_position(enemy.sprite_id, self.enemy_sprites[enemy.sprite_id])
+            return FINAL_BOSS_SUPPORT_POSITIONS[enemy.unit_id]
+        index = battle.enemies.index(enemy)
         count = len(battle.enemies)
         if count >= 3:
             if index == 0:
@@ -1868,20 +1914,41 @@ class BattleScreen:
                 y = (bottom + top) // 2 + ELITE_BOSS_Y_OFFSET
         return x, y
 
+    @staticmethod
+    def _final_boss_art_position(sprite_id: str, sprite: EnemySprite) -> tuple[int, int]:
+        _, _, right, bottom = FINAL_BOSS_ART_BOUNDS[sprite_id]
+        horizontal_scale = sprite.width / sprite.image.w * min(SCALE_X, SCALE_Y) / SCALE_X
+        vertical_scale = sprite.height / sprite.image.h
+        return (
+            DESIGN_WIDTH - round((right - sprite.image.w / 2) * horizontal_scale),
+            BATTLEFIELD[1] + round((bottom - sprite.image.h / 2) * vertical_scale),
+        )
+
+    def _enemy_target_position(self, battle: Battle, enemy: Enemy) -> tuple[int, int]:
+        if battle.final_boss and enemy is battle.final_boss.boss:
+            return FINAL_BOSS_TARGET
+        return self._enemy_position(battle, enemy)
+
     def _nearest_enemy(self, battle: Battle, x: int, y: int) -> Enemy | None:
         living = battle.attack_targets(battle.active) if battle.active else battle.living_enemies
-        return min(
-            living,
-            key=lambda enemy: (
-                (self._enemy_position(battle, enemy)[0] - x) ** 2
-                + (self._enemy_position(battle, enemy)[1] - y) ** 2
-            ),
-            default=None,
-        )
+        def distance(enemy: Enemy) -> float:
+            target_x, target_y = self._enemy_target_position(battle, enemy)
+            return (target_x - x) ** 2 + (target_y - y) ** 2
+
+        if battle.final_boss:
+            # The large boss occupies the right lane at every height, not just near its torso.
+            visible_targets = [enemy for enemy in living if self._inside_enemy_area(battle, enemy, x, y)]
+            if visible_targets:
+                living = visible_targets
+        return min(living, key=distance, default=None)
 
     def _inside_enemy_area(self, battle: Battle, enemy: Enemy, x: int, y: int) -> bool:
         enemy_x, enemy_y = self._enemy_position(battle, enemy)
         sprite = self._formation_sprite(battle, enemy)
+        if battle.final_boss and enemy is battle.final_boss.boss:
+            left, _, right, _ = FINAL_BOSS_ART_BOUNDS[enemy.sprite_id]
+            visible_width = (right - left) * sprite.width / sprite.image.w * min(SCALE_X, SCALE_Y) / SCALE_X
+            return max(585, DESIGN_WIDTH - visible_width) <= x <= DESIGN_WIDTH and BATTLEFIELD[1] <= y <= BATTLEFIELD[3]
         foot_y = enemy_y - sprite.foot_offset
         top = max(enemy_y + 85, foot_y + sprite.height)
         half_width = self._enemy_half_width(enemy, sprite)
@@ -1952,6 +2019,10 @@ class BattleScreen:
             living = battle.attack_targets(battle.active)
             if not living:
                 return
+            if battle.final_boss:
+                living = sorted(living, key=lambda enemy: (
+                    enemy is battle.final_boss.boss, -self._enemy_target_position(battle, enemy)[1],
+                ))
             focused = self._focused_enemy(battle)
             current = living.index(focused) if focused else 0
             step = -1 if key in (p2d.SDLK_LEFT, p2d.SDLK_UP) else 1
