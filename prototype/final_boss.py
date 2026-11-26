@@ -139,7 +139,7 @@ class FinalBoss:
         dark = self.stage == 2
         enemies = [
             _enemy(
-                BOSS_ID, "qliphoth" if dark else "sephirot", "클리포트" if dark else "세피로트",
+                BOSS_ID, "qliphoth" if dark else "sephirot", "클리포트 : 반전된 운명의 반전체" if dark else "천구 관조 및 분석 시스템 : 세피로트",
                 2000 if dark else 1400, 50 if dark else 42, 222 if dark else 118,
                 (169, 135, 213), PHASE_TWO if dark else PHASE_ONE, 3 if dark else 2,
             ),

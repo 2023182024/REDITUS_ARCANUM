@@ -44,13 +44,24 @@ FORMATION_REAR_TOP, FORMATION_REAR_BOTTOM = 686, 205
 ENEMY_FOOT_OFFSET = 72
 ELITE_BOSS_Y_OFFSET = 48
 FINAL_BOSS_SUPPORT_POSITIONS = {
-    SERPENT_ID: (440, 669),
-    BASILEUS_ID: (440, 357),
-    BLADE_ID: (440, 176),
+    SERPENT_ID: (930, 727),
+    BASILEUS_ID: (840, 513),
+    BLADE_ID: (930, 299),
 }
 # Visible sprite bounds in source pixels (alpha >= 32), excluding transparent padding.
 FINAL_BOSS_ART_BOUNDS = {"sephirot": (203, 14, 1421, 956), "qliphoth": (58, 15, 1475, 980)}
-FINAL_BOSS_TARGET = (1080, 270)
+FINAL_BOSS_SIZE = 2 / 3
+FINAL_BOSS_RIGHT_OVERHANG = 146
+FINAL_BOSS_SUPPORT_SIZE = 2
+# Top and bottom visible rows for positioning the support HUDs.
+FINAL_BOSS_SUPPORT_ART_ROWS = {
+    "left_serpent": (38, 914),
+    "right_blade": (23, 970),
+    "left_serpent_dark": (192, 694),
+    "right_blade_dark": (155, 810),
+    "basileus": (88, 1143),
+}
+FINAL_BOSS_TARGET = (1236, 322)
 FINAL_BOSS_HUD = (1220, 188)
 FINAL_BOSS_PARTY_COLUMN_X = 210
 FINAL_BOSS_PARTY_FOCUS = (318, 503)
@@ -253,11 +264,13 @@ class BattleScreen:
             main = key in FINAL_BOSS_ART_BOUNDS
             if main:
                 _, top, _, bottom = FINAL_BOSS_ART_BOUNDS[key]
-                scale = (BATTLEFIELD[3] - BATTLEFIELD[1]) / (bottom - top)
+                scale = FINAL_BOSS_SIZE * (BATTLEFIELD[3] - BATTLEFIELD[1]) / (bottom - top)
             else:
                 scale = min(166 / sprite.w, 126 / sprite.h)
+            multiplier = 1 if main else FINAL_BOSS_SUPPORT_SIZE
             self.enemy_sprites[key] = EnemySprite(
-                sprite, round(sprite.w * scale), round(sprite.h * scale), 1.45 if main else 1,
+                sprite, round(sprite.w * scale) * multiplier, round(sprite.h * scale) * multiplier,
+                1.45 if main else 1,
                 trembles_on_defeat=main,
             )
         self.qliphoth_roar = p2d.load_image(str(final_swan_art / "qliphoth_roar.png"))
@@ -1140,6 +1153,11 @@ class BattleScreen:
         if main:
             x, foot_y = FINAL_BOSS_HUD
             self.panel(x - 155, 9, 310, foot_y - 9, INK, GOLD if target else LINE)
+        elif boss:
+            art_top, art_bottom = FINAL_BOSS_SUPPORT_ART_ROWS[enemy.sprite_id]
+            visible_top = foot_y + sprite.height * (1 - art_top / sprite.image.h)
+            foot_y += sprite.height * (1 - art_bottom / sprite.image.h)
+            x -= 30  # Keep the name and bar beside the hand even when the wings extend behind a card.
         self.text(x, foot_y - 20 * scale, enemy.name, 18 * scale, GOLD if target and enemy.alive else TEXT, centered=True)
         bar_offset = 45 if scale > 1 else 41
         self._bar(x - 66 * scale, foot_y - bar_offset * scale, 132 * scale, 9 * scale, enemy.hp / enemy.max_hp, CORAL)
@@ -1160,7 +1178,10 @@ class BattleScreen:
         for i, effect in enumerate(enemy.statuses.snapshot()[:2]):
             self._draw_status_chip(x - 61 + i * 91, chip_y, effect, (110, 57, 68))
         if boss:
-            trait_y = foot_y + 17 if main else foot_y + sprite.height + 14
+            if main:
+                trait_y = foot_y + 17
+            else:
+                trait_y = visible_top + 14 if enemy.alive else y + 32
             self._draw_final_enemy_trait(battle, enemy, x, trait_y)
         if enemy.alive and enemy.sprite_id == "heart":
             ratio = battle.HEART_DEFEAT_HEAL_RATIO
@@ -1220,7 +1241,7 @@ class BattleScreen:
             finally:
                 grayscale.opacify(1)
             if not falling:
-                self._draw_qliphoth_core(x - 34, BATTLEFIELD[1] + 60, 72, 78)
+                self._draw_qliphoth_core(x - 34, foot + 60, 72, 78)
             return True
         if battle.phase not in ("boss_revival", "boss_roar"):
             return False
@@ -1240,7 +1261,7 @@ class BattleScreen:
         settle = max(0.0, (frame - 17) / 6)
         art_scale = 0.86 + 0.14 * settle
         anim_x = standing_x - 14 * (1 - settle)
-        anim_foot = (BATTLEFIELD[1] + 18) * (1 - settle) + standing_foot * settle
+        anim_foot = standing_foot + 32 * (1 - settle)
         frame_w, frame_h = 768, 512
         self.qliphoth_roar.clip_draw(
             frame % 4 * frame_w, self.qliphoth_roar.h - (frame // 4 + 1) * frame_h,
@@ -1256,7 +1277,7 @@ class BattleScreen:
         core_w, core_h = art.width * art_scale * 180 / 1547, art.height * art_scale * 194 / 1016
         if rising:
             core_x = (x - 34) * (1 - progress) + core_x * progress
-            core_y = (BATTLEFIELD[1] + 60) * (1 - progress) + core_y * progress
+            core_y = (foot + 60) * (1 - progress) + core_y * progress
             core_w = 72 * (1 - progress) + core_w * progress
             core_h = 78 * (1 - progress) + core_h * progress
         self._draw_qliphoth_core(core_x, core_y, round(core_w), round(core_h))
@@ -1916,12 +1937,13 @@ class BattleScreen:
 
     @staticmethod
     def _final_boss_art_position(sprite_id: str, sprite: EnemySprite) -> tuple[int, int]:
-        _, _, right, bottom = FINAL_BOSS_ART_BOUNDS[sprite_id]
+        _, top, right, bottom = FINAL_BOSS_ART_BOUNDS[sprite_id]
         horizontal_scale = sprite.width / sprite.image.w * min(SCALE_X, SCALE_Y) / SCALE_X
         vertical_scale = sprite.height / sprite.image.h
+        field_mid = (BATTLEFIELD[1] + BATTLEFIELD[3]) / 2
         return (
-            DESIGN_WIDTH - round((right - sprite.image.w / 2) * horizontal_scale),
-            BATTLEFIELD[1] + round((bottom - sprite.image.h / 2) * vertical_scale),
+            DESIGN_WIDTH + FINAL_BOSS_RIGHT_OVERHANG - round((right - sprite.image.w / 2) * horizontal_scale),
+            round(field_mid + ((top + bottom) / 2 - sprite.image.h / 2) * vertical_scale),
         )
 
     def _enemy_target_position(self, battle: Battle, enemy: Enemy) -> tuple[int, int]:
@@ -1936,7 +1958,7 @@ class BattleScreen:
             return (target_x - x) ** 2 + (target_y - y) ** 2
 
         if battle.final_boss:
-            # The large boss occupies the right lane at every height, not just near its torso.
+            # Prefer a target under the pointer before falling back to its center distance.
             visible_targets = [enemy for enemy in living if self._inside_enemy_area(battle, enemy, x, y)]
             if visible_targets:
                 living = visible_targets
@@ -1946,9 +1968,17 @@ class BattleScreen:
         enemy_x, enemy_y = self._enemy_position(battle, enemy)
         sprite = self._formation_sprite(battle, enemy)
         if battle.final_boss and enemy is battle.final_boss.boss:
-            left, _, right, _ = FINAL_BOSS_ART_BOUNDS[enemy.sprite_id]
-            visible_width = (right - left) * sprite.width / sprite.image.w * min(SCALE_X, SCALE_Y) / SCALE_X
-            return max(585, DESIGN_WIDTH - visible_width) <= x <= DESIGN_WIDTH and BATTLEFIELD[1] <= y <= BATTLEFIELD[3]
+            left, top, _, bottom = FINAL_BOSS_ART_BOUNDS[enemy.sprite_id]
+            horizontal_scale = sprite.width / sprite.image.w * min(SCALE_X, SCALE_Y) / SCALE_X
+            vertical_scale = sprite.height / sprite.image.h
+            sprite_left = enemy_x + (left - sprite.image.w / 2) * horizontal_scale
+            sprite_bottom = enemy_y + (sprite.image.h / 2 - bottom) * vertical_scale
+            sprite_top = enemy_y + (sprite.image.h / 2 - top) * vertical_scale
+            hud_x, hud_top = FINAL_BOSS_HUD
+            return (
+                sprite_left <= x <= DESIGN_WIDTH and sprite_bottom <= y <= sprite_top
+                or self._inside(x, y, (hud_x - 155, 9, hud_x + 155, hud_top))
+            )
         foot_y = enemy_y - sprite.foot_offset
         top = max(enemy_y + 85, foot_y + sprite.height)
         half_width = self._enemy_half_width(enemy, sprite)
