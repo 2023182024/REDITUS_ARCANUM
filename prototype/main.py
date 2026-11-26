@@ -94,8 +94,8 @@ def main() -> None:
             reward_coins_paid = False
 
         def handle_debug_shortcut(event) -> bool:
-            """Temporary shortcut for testing floor three with a full party."""
-            nonlocal mode, selected_character_id, floor_map, map_notice, map_notice_until
+            """Temporary shortcut for testing the final boss with a full party."""
+            nonlocal selected_character_id, floor_map
             if event.type not in (p2d.SDL_KEYDOWN, p2d.SDL_KEYUP):
                 return False
             if event.key in (p2d.SDLK_LSHIFT, p2d.SDLK_RSHIFT):
@@ -117,9 +117,8 @@ def main() -> None:
             campaign_decks.update({hero_id: starter_deck(hero_id) for hero_id in character_ids})
             campaign_roster.extend(create_party(character_ids, campaign_decks))
             floor_map = FloorThree()
-            mode = "map"
-            map_notice = "디버그 · 4인 파티로 3층에 진입했습니다."
-            map_notice_until = time.monotonic() + 4.0
+            floor_map.nodes["boss3"].unlocked = True
+            enter_map_node("boss3")
             return True
 
         def has_reward_recipient_with_room() -> bool:
