@@ -1069,8 +1069,8 @@ class BattleScreen:
             self.panel(x - 108, label_y - 12, 216, 24, INK, (125, 75, 100))
             self.text(x, label_y, f"처치 시 적 동료 HP {ratio:.0%} 회복", 14, MINT, centered=True)
             self.keyword_tooltips.append((
-                bounds, "하트의 유언",
-                f"하트가 쓰러지면 살아 있는 적 동료가 각각 최대 체력의 {ratio:.0%}를 회복합니다.",
+                bounds, "헌신",
+                f"쓰러질 때 살아 있는 적 동료가 각각 최대 체력의 {ratio:.0%}를 회복합니다.",
             ))
         if enemy.alive and enemy.sprite_id == "pawn":
             turns = battle.promotion_turns_left(enemy)
@@ -1081,7 +1081,7 @@ class BattleScreen:
             self.text(x, label_y, label, 15, CORAL, centered=True)
             self.keyword_tooltips.append((
                 bounds, label,
-                f"폰은 {battle.PAWN_PROMOTION_ACTIONS}회 행동한 뒤 다음 턴에 프로모션을 사용해 자폭합니다.",
+                f"{battle.PAWN_PROMOTION_ACTIONS}회 행동한 뒤 다음 턴에 프로모션을 사용해 자폭합니다.",
             ))
 
     def _draw_attack_effect(self, battle: Battle, now: float) -> None:

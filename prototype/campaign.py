@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from units import FLOOR_THREE_UNITS
+
 
 @dataclass
 class MapNode:
@@ -142,10 +144,8 @@ class FloorThree(FloorTwo):
 
     floor_number = 3
     floor_title = "3층 · 뒤틀린 전당"
-    reward_sources = (
-        ("스페이드", "spade"), ("다이아몬드", "diamond"), ("하트", "heart"),
-        ("클로버", "clover"), ("폰", "pawn"), ("쌍둥이 문지기", "twin_guard"),
-        ("술통 속 광대", "barrel_jester"), ("예언의 시계", "oracle_clock"),
+    reward_sources = tuple(
+        (name, archetype) for archetype, (name, *_stats) in FLOOR_THREE_UNITS.items()
     )
     branch_groups = (
         ("jester", "shop_a", "right_battle"),
