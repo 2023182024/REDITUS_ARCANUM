@@ -225,7 +225,7 @@ class Battle:
         for ally in self.living_enemies:
             restored = round(ally.max_hp * self.HEART_DEFEAT_HEAL_RATIO)
             ally.hp = min(ally.max_hp, ally.hp + restored)
-        self._note(f"하트의 유언 · 생존한 적 동료의 체력을 {self.HEART_DEFEAT_HEAL_RATIO:.0%} 회복했습니다.")
+        self._note(f"헌신 · 생존한 적 동료의 체력을 {self.HEART_DEFEAT_HEAL_RATIO:.0%} 회복했습니다.")
 
     def _begin_round(self) -> None:
         self._build_order()
