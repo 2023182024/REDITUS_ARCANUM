@@ -1072,9 +1072,17 @@ class BattleScreen:
                 bounds, "하트의 유언",
                 f"하트가 쓰러지면 살아 있는 적 동료가 각각 최대 체력의 {ratio:.0%}를 회복합니다.",
             ))
-        if enemy.alive and enemy.unit_id in battle.promotion_rounds:
-            turns = battle.promotion_rounds[enemy.unit_id] - battle.round
-            self.text(x, foot_y + sprite.height + 12, "자폭 임박" if turns <= 0 else "다음 턴 자폭", 15, CORAL, centered=True)
+        if enemy.alive and enemy.sprite_id == "pawn":
+            turns = battle.promotion_turns_left(enemy)
+            label_y = foot_y + sprite.height + 16
+            label = f"자폭까지 {turns}턴"
+            bounds = (x - 63, label_y - 12, x + 63, label_y + 12)
+            self.panel(x - 63, label_y - 12, 126, 24, INK, CORAL)
+            self.text(x, label_y, label, 15, CORAL, centered=True)
+            self.keyword_tooltips.append((
+                bounds, label,
+                f"폰은 {battle.PAWN_PROMOTION_ACTIONS}회 행동한 뒤 다음 턴에 프로모션을 사용해 자폭합니다.",
+            ))
 
     def _draw_attack_effect(self, battle: Battle, now: float) -> None:
         effect = battle.attack_effect

@@ -46,6 +46,7 @@ class Battle:
     FOCUS_TIMING_SPEED_SCALE = 0.75
     LUMIEL_GUARD_REDUCTION = 0.25
     HEART_DEFEAT_HEAL_RATIO = 0.40
+    PAWN_PROMOTION_ACTIONS = 3
     VULNERABLE_AMOUNT = 0.25
     BLEED_AMOUNT = 7
     BLEED_TURNS = 2
@@ -384,6 +385,25 @@ class Battle:
         for hero in self.party:
             hero.rested = False
 
+    def promotion_turns_left(self, pawn: Enemy) -> int:
+        # The current action already counts once its card has been revealed.
+        acting = self.incoming_source is pawn
+        pending = self.order[self.order_index + int(acting):]
+        actions_this_round = sum(entry.actor is pawn for entry in pending)
+        if pawn.statuses.has("stun"):
+            actions_this_round -= 1
+        scheduled_round = self.promotion_rounds.get(pawn.unit_id)
+        if scheduled_round is not None:
+            using_promotion = acting and self.incoming_skill and self.incoming_skill.effect_key == "promotion"
+            delay = 0 if actions_this_round > 0 or using_promotion else 1
+            return max(delay, scheduled_round - self.round)
+
+        if len(pawn.unavailable_skills) == len(pawn.skills):
+            actions_this_round -= 1
+        actions_left = max(0, self.PAWN_PROMOTION_ACTIONS - pawn.attacks_made - max(0, actions_this_round))
+        per_turn = pawn.actions_per_round
+        return 1 + (actions_left + per_turn - 1) // per_turn
+
     def _enemy_action(self, enemy: Enemy) -> bool:
         # Resting heroes are less likely to be selected as an enemy's target.
         targets = self.attack_targets(enemy)
@@ -404,7 +424,7 @@ class Battle:
             if skill is None:
                 self._note(f"{enemy.name} · 손실로 사용할 카드가 없습니다.")
                 return False
-            if enemy.sprite_id == "pawn" and enemy.attacks_made == 3:
+            if enemy.sprite_id == "pawn" and enemy.attacks_made == self.PAWN_PROMOTION_ACTIONS:
                 self.promotion_rounds[enemy.unit_id] = self.round + 1
         if skill.effect_key == "borrow_card":
             cards = target.hand + target.deck + target.discard
