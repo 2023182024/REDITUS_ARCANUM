@@ -104,8 +104,9 @@ def main() -> None:
             reward_coins_paid = False
 
         def handle_debug_shortcut(event) -> bool:
-            """Temporary shortcut for testing the final boss with a full party."""
-            nonlocal selected_character_id, floor_map
+            """Temporary shortcut to the third-floor recovery node with a full party."""
+            nonlocal selected_character_id, floor_map, mode, coins, map_scroll_y
+            nonlocal map_notice, map_notice_until
             if event.type not in (p2d.SDL_KEYDOWN, p2d.SDL_KEYUP):
                 return False
             if event.key in (p2d.SDLK_LSHIFT, p2d.SDLK_RSHIFT):
@@ -127,8 +128,17 @@ def main() -> None:
             campaign_decks.update({hero_id: starter_deck(hero_id) for hero_id in character_ids})
             campaign_roster.extend(create_party(character_ids, campaign_decks))
             floor_map = FloorThree()
-            floor_map.nodes["boss3"].unlocked = True
-            enter_map_node("boss3")
+            floor_map.nodes["twins"].unlocked = False
+            floor_map.nodes["recovery"].unlocked = True
+            _, bottom, _, top = screen.map_viewport
+            map_scroll_y = min(
+                screen.max_map_scroll(floor_map),
+                max(0, floor_map.nodes["recovery"].y - (bottom + top) // 2),
+            )
+            coins += 300
+            map_notice = "디버그 모드 · 완전 회복 노드에서 시작"
+            map_notice_until = time.monotonic() + 4.0
+            mode = "map"
             return True
 
         def back_from_reward_selection() -> None:
