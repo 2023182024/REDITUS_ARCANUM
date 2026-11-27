@@ -6,6 +6,7 @@ import math
 import os
 import time
 import textwrap
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -207,7 +208,12 @@ class CardMotion:
 
 
 class BattleScreen:
-    def __init__(self, asset_root: Path) -> None:
+    def __init__(
+        self,
+        asset_root: Path,
+        *,
+        loading_progress: Callable[[float, str], None] | None = None,
+    ) -> None:
         self.asset_root = asset_root
         self.battle_background = p2d.load_image(
             str(asset_root / "images" / "backgrounds" / "floor1_battle_background.png")
@@ -241,6 +247,8 @@ class BattleScreen:
             (size, False, 0): p2d.load_font(self.font_file, size)
             for size in (9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 28)
         }
+        if loading_progress:
+            loading_progress(0.15, "전투 배경과 화면 요소 준비 중")
         self.textures: dict[tuple[str, tuple[int, int, int], tuple[int, bool, int]], p2d.Image] = {}
         self.portraits: dict[str, p2d.Image] = {}
         self.defeat_sprites: dict[str, p2d.Image] = {}
@@ -258,6 +266,8 @@ class BattleScreen:
                     sprite, round(sprite.w * scale * size), round(sprite.h * scale * size), size,
                     trembles_on_defeat=rank in ("elite", "boss"),
                 )
+            if loading_progress:
+                loading_progress({"normal": 0.26, "elite": 0.37, "boss": 0.48}[rank], "적 이미지 준비 중")
         final_swan_art = asset_root / "images" / "enemies" / "boss" / "final_swan"
         for key in ("sephirot", "qliphoth", "left_serpent", "right_blade", "left_serpent_dark", "right_blade_dark", "basileus"):
             sprite, self.defeat_sprites[key] = load_unit_sprites(final_swan_art / f"{key}.png")
@@ -275,9 +285,13 @@ class BattleScreen:
             )
         self.qliphoth_roar = p2d.load_image(str(final_swan_art / "qliphoth_roar.png"))
         self.qliphoth_core = p2d.load_image(str(final_swan_art / "qliphoth_core.png"))
+        if loading_progress:
+            loading_progress(0.59, "최종 보스 이미지 준비 중")
         for character_id in "ABCD":
             path = asset_root / "images" / "characters_5x" / f"{character_id}.png"
             self.portraits[character_id], self.defeat_sprites[character_id] = load_unit_sprites(path)
+        if loading_progress:
+            loading_progress(0.68, "캐릭터 이미지 준비 중")
         effect_files = {
             "A": "A_precision.png",
             "B": "B_twin_slash.png",
@@ -306,6 +320,8 @@ class BattleScreen:
             ]
             for character_id in "ABCD"
         }
+        if loading_progress:
+            loading_progress(0.79, "전투 효과 준비 중")
         self.defense_effects = {
             key: p2d.load_image(str(asset_root / "images" / "effects" / f"{key}.png"))
             for key in ("guard", "avoid")
@@ -329,6 +345,8 @@ class BattleScreen:
         self.attack_card_illustration = p2d.load_image(
             str(asset_root / "images" / "card_art" / "attack.png")
         )
+        if loading_progress:
+            loading_progress(0.91, "스킬 카드 준비 중")
         self.action_cursor = 0
         self.order_focus_entry: TurnEntry | None = None
         self.order_scroll_x = 0

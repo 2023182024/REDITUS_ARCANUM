@@ -6,6 +6,7 @@ import textwrap
 from dataclasses import dataclass
 from random import Random
 from time import monotonic
+from collections.abc import Callable
 
 from campaign import FloorOne, FloorTwo, MapNode
 from campaign_economy import SKIP_CARD_REWARD_COINS, ShopOffer, revive_hp, shop_heal_amount
@@ -55,9 +56,17 @@ class MapPan:
 
 
 class CampaignScreen(BattleScreen):
-    def __init__(self, asset_root):
-        super().__init__(asset_root)
-        self.start_screen_image = p2d.load_image(str(asset_root / "images" / "start_screen.png"))
+    def __init__(
+        self,
+        asset_root,
+        *,
+        start_screen_image: p2d.Image | None = None,
+        loading_progress: Callable[[float, str], None] | None = None,
+    ):
+        super().__init__(asset_root, loading_progress=loading_progress)
+        self.start_screen_image = start_screen_image or p2d.load_image(
+            str(asset_root / "images" / "start_screen.png")
+        )
         map_art = asset_root / "images" / "ui" / "stage_map"
         self.map_scroll = p2d.load_image(str(map_art / "scroll.png"))
         self.map_seals = p2d.load_image(str(map_art / "seals.png"))
@@ -86,6 +95,8 @@ class CampaignScreen(BattleScreen):
         self.shop_counter = p2d.load_image(str(shop_art / "counter.png"))
         self.shop_potion = p2d.load_image(str(shop_art / "potion.png"))
         self.shop_revive = p2d.load_image(str(shop_art / "revive.png"))
+        if loading_progress:
+            loading_progress(0.97, "스테이지 화면 준비 중")
         self.revive_cancel_rect = (610, 195, 830, 250)
         self.shop_offer_rects: list[tuple[int, int, int, int] | None] = []
         self.shop_reroll_rect = (902, 91, 1130, 170)

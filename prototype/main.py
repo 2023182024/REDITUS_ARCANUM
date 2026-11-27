@@ -13,6 +13,7 @@ from campaign import FloorOne, FloorThree, FloorTwo
 from campaign_economy import SKIP_CARD_REWARD_COINS, STARTING_COINS, ShopOffer, victory_coins
 from cards import MAX_DECK_SIZE, SkillCard, enemy_skills, player_reward_card, starter_deck
 from campaign_ui import CampaignScreen, MapPan
+from loading_screen import LoadingScreen
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
 from shop import ShopSession
@@ -29,7 +30,14 @@ def main() -> None:
         core = p2d.pico2d
         if getattr(core, "window", None) and getattr(core, "SDL_SetWindowTitle", None):
             core.SDL_SetWindowTitle(core.window, "REDITUS ARCANUM · BATTLE".encode("utf-8"))
-        screen = CampaignScreen(project_root)
+        loading_screen = LoadingScreen(project_root)
+        loading_screen.draw(0.05, "게임을 준비하고 있습니다")
+        screen = CampaignScreen(
+            project_root,
+            start_screen_image=loading_screen.background,
+            loading_progress=loading_screen.draw,
+        )
+        screen.draw_title()
         mode = "title"
         offers: list[str] = []
         departure_started_at: float | None = None
