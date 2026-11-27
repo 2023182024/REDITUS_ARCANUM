@@ -108,6 +108,7 @@ class CampaignScreen(BattleScreen):
         self.relic_replace_cancel_rect = (580, 155, 860, 220)
         self.map_restart_rect = (50, 868, 202, 910)
         self.complete_rect = (540, 245, 900, 330)
+        self.next_floor_complete_rect = (790, 385, 1130, 455)
 
     def _clear_page(self) -> None:
         p2d.clear_canvas()
@@ -148,6 +149,10 @@ class CampaignScreen(BattleScreen):
         party: list[PlayerCharacter] | None = None,
         relic_ids: list[str] | None = None,
         scroll_y: int = 0,
+        *,
+        unroll_inset: int | None = None,
+        interactive: bool = True,
+        present: bool = True,
     ) -> None:
         p2d.clear_canvas()
         self.rect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT, (35, 26, 24))
@@ -163,13 +168,16 @@ class CampaignScreen(BattleScreen):
             self.text(relic_x, 816, f"보유 유물  {len(relic_ids)} / {MAX_RELICS}", 16, GOLD)
             for index, relic_id in enumerate(relic_ids[:MAX_RELICS]):
                 self._draw_relic_slot(relic_id, relic_x, 738 - index * 70, show_name=True)
-        self.panel(self.map_restart_rect[0], self.map_restart_rect[1], self.map_restart_rect[2] - self.map_restart_rect[0], self.map_restart_rect[3] - self.map_restart_rect[1], LEATHER, BRASS)
-        self.text((self.map_restart_rect[0] + self.map_restart_rect[2]) / 2, 889, "처음으로", 13, MUTED, centered=True)
+        if interactive:
+            self.panel(self.map_restart_rect[0], self.map_restart_rect[1], self.map_restart_rect[2] - self.map_restart_rect[0], self.map_restart_rect[3] - self.map_restart_rect[1], LEATHER, BRASS)
+            self.text((self.map_restart_rect[0] + self.map_restart_rect[2]) / 2, 889, "처음으로", 13, MUTED, centered=True)
 
-        self._draw_route_panel(character_id, party, floor_map.floor_number)
         maximum = self.max_map_scroll(floor_map)
         scroll_y = max(0, min(scroll_y, maximum))
-        inset = self._map_unroll_inset(floor_map, monotonic())
+        inset = (
+            self._map_unroll_inset(floor_map, monotonic())
+            if unroll_inset is None else unroll_inset
+        )
         self._draw_scroll_paper(scroll_y, maximum, inset)
         bottom += inset
         top -= inset
@@ -191,23 +199,25 @@ class CampaignScreen(BattleScreen):
                 self._draw_map_node(node, scroll_y)
         finally:
             p2d.SDL_RenderSetClipRect(renderer, None)
-        if self.map_is_open(floor_map):
+        self._draw_route_panel(character_id, party, floor_map.floor_number)
+        if interactive and self.map_is_open(floor_map):
             self._draw_map_scrollbar(floor_map, scroll_y)
         else:
             self.map_node_rects.clear()
             self.map_scrollbar_thumb_rect = None
 
         hint = "휠 또는 왼쪽 버튼 드래그로 지도 이동 · 진행 가능한 노드를 선택하세요" if maximum else "진행 가능한 노드를 선택하세요"
-        if notice or self.map_is_open(floor_map):
+        if interactive and (notice or self.map_is_open(floor_map)):
             self.text(map_center_x, 20, notice[:62] or hint, 14, GOLD if notice else (211, 191, 163), centered=True)
-        if self.deck_preview_character_id:
+        if interactive and self.deck_preview_character_id:
             self._draw_deck_preview(
                 self.deck_preview_character_id,
                 decks.get(self.deck_preview_character_id) if decks else None,
             )
-        else:
+        elif interactive:
             self._draw_keyword_tooltip()
-        p2d.update_canvas()
+        if present:
+            p2d.update_canvas()
 
     def _draw_boss_region(self, boss_y: int) -> None:
         left, bottom, right, top = self.map_viewport
@@ -290,6 +300,12 @@ class CampaignScreen(BattleScreen):
         eased = progress * progress * (3 - 2 * progress)
         height = self.map_viewport[3] - self.map_viewport[1]
         return round((height - 4) / 2 * (1 - eased))
+
+    def map_fold_inset(self, progress: float) -> int:
+        progress = max(0.0, min(1.0, progress))
+        eased = progress * progress * (3 - 2 * progress)
+        height = self.map_viewport[3] - self.map_viewport[1]
+        return round((height - 4) / 2 * eased)
 
     def _draw_scroll_paper(self, scroll_y: int, maximum: int, inset: int) -> None:
         left, bottom, right, top = self.map_viewport
@@ -1011,7 +1027,34 @@ class CampaignScreen(BattleScreen):
     def relic_replace_cancel_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.relic_replace_cancel_rect)
 
-    def draw_floor_complete(self, coins: int = 0, floor_number: int = 1) -> None:
+    def draw_floor_complete(
+        self,
+        coins: int = 0,
+        floor_number: int = 1,
+        *,
+        floor_map: FloorOne | FloorTwo | None = None,
+        character_id: str | None = None,
+        party: list[PlayerCharacter] | None = None,
+        decks: dict[str, list[SkillCard]] | None = None,
+        relic_ids: list[str] | None = None,
+    ) -> None:
+        if floor_number < 3 and floor_map and character_id:
+            self.draw_map(
+                floor_map, character_id, decks=decks, coins=coins,
+                party=party, relic_ids=relic_ids,
+                scroll_y=self.max_map_scroll(floor_map),
+                unroll_inset=0, interactive=False, present=False,
+            )
+            self.panel(670, 345, 580, 290, (18, 24, 37), GOLD)
+            self.text(960, 587, f"{floor_number}층 클리어", 34, GOLD, centered=True)
+            self.text(960, 530, f"{floor_number + 1}층으로 진입할 준비가 되었습니다.", 17, TEXT, centered=True)
+            self.text(960, 492, f"보유 코인 {coins}", 15, GOLD, centered=True)
+            left, bottom, right, top = self.next_floor_complete_rect
+            self.panel(left, bottom, right - left, top - bottom, (52, 48, 42), GOLD)
+            self.text((left + right) / 2, (bottom + top) / 2,
+                      f"{floor_number + 1}층으로 진입", 20, GOLD, centered=True)
+            p2d.update_canvas()
+            return
         self._clear_page()
         self.circle(720, 565, 190, (47, 43, 38), filled=True)
         is_final = floor_number == 3
@@ -1046,5 +1089,6 @@ class CampaignScreen(BattleScreen):
     def map_restart_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.map_restart_rect)
 
-    def floor_complete_clicked(self, x: int, y: int) -> bool:
-        return self._inside(x, y, self.complete_rect)
+    def floor_complete_clicked(self, x: int, y: int, floor_number: int = 1) -> bool:
+        rect = self.next_floor_complete_rect if floor_number < 3 else self.complete_rect
+        return self._inside(x, y, rect)

@@ -12,7 +12,7 @@ from battle import Battle
 from campaign import FloorOne, FloorThree, FloorTwo
 from campaign_economy import SKIP_CARD_REWARD_COINS, STARTING_COINS, ShopOffer, victory_coins
 from cards import MAX_DECK_SIZE, SkillCard, enemy_skills, player_reward_card, starter_deck
-from campaign_ui import CampaignScreen, MapPan
+from campaign_ui import MAP_UNROLL_SECONDS, CampaignScreen, MapPan
 from loading_screen import LoadingScreen
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
@@ -43,6 +43,8 @@ def main() -> None:
         departure_started_at: float | None = None
         selected_character_id: str | None = None
         floor_map: FloorOne | FloorTwo | None = None
+        floor_transition_target: FloorTwo | FloorThree | None = None
+        floor_transition_started_at: float | None = None
         map_scroll_y = 0
         map_scroll_dragging = False
         map_scroll_drag_offset = 0
@@ -410,6 +412,8 @@ def main() -> None:
                     continue
                 if event.type == p2d.SDL_QUIT:
                     running = False
+                elif mode == "floor_transition":
+                    continue
                 elif mode == "select" and departure_started_at is not None:
                     continue
                 elif event.type == p2d.SDL_KEYDOWN:
@@ -555,16 +559,15 @@ def main() -> None:
                                     map_pan = MapPan(x, y, node_id)
                                 elif node_id:
                                     enter_map_node(node_id)
-                    elif mode == "complete" and screen.floor_complete_clicked(x, y):
+                    elif mode == "complete" and screen.floor_complete_clicked(
+                        x, y, floor_map.floor_number if floor_map else 3
+                    ):
                         if floor_map and floor_map.floor_number < 3:
-                            floor_map = FloorTwo() if floor_map.floor_number == 1 else FloorThree()
-                            map_scroll_y = 0
-                            for hero in campaign_roster:
-                                hero.hp = hero.max_hp
-                                hero.alive = True
-                            mode = "map"
-                            map_notice = f"{floor_map.floor_title}에 진입했습니다."
-                            map_notice_until = time.monotonic() + 4.0
+                            floor_transition_target = (
+                                FloorTwo() if floor_map.floor_number == 1 else FloorThree()
+                            )
+                            floor_transition_started_at = time.monotonic()
+                            mode = "floor_transition"
                         else:
                             mode = "title"
                             selected_character_id = None
@@ -700,6 +703,37 @@ def main() -> None:
                     departure_started_at = None
                 else:
                     screen.draw_character_select(offers, selected_character_id, elapsed)
+            elif (
+                mode == "floor_transition" and floor_map and floor_transition_target
+                and floor_transition_started_at is not None and selected_character_id
+            ):
+                elapsed = now - floor_transition_started_at
+                if elapsed < MAP_UNROLL_SECONDS:
+                    screen.draw_map(
+                        floor_map, selected_character_id, decks=campaign_decks,
+                        coins=coins, party=campaign_roster, relic_ids=relic_ids,
+                        scroll_y=screen.max_map_scroll(floor_map),
+                        unroll_inset=screen.map_fold_inset(elapsed / MAP_UNROLL_SECONDS),
+                        interactive=False,
+                    )
+                else:
+                    if floor_map is not floor_transition_target:
+                        floor_map = floor_transition_target
+                        map_scroll_y = 0
+                        for hero in campaign_roster:
+                            hero.hp = hero.max_hp
+                            hero.alive = True
+                    screen.draw_map(
+                        floor_map, selected_character_id, decks=campaign_decks,
+                        coins=coins, party=campaign_roster, relic_ids=relic_ids,
+                        scroll_y=0, interactive=False,
+                    )
+                    if screen.map_is_open(floor_map):
+                        mode = "map"
+                        map_notice = f"{floor_map.floor_title}에 진입했습니다."
+                        map_notice_until = now + 4.0
+                        floor_transition_target = None
+                        floor_transition_started_at = None
             elif mode == "map" and floor_map and selected_character_id:
                 screen.draw_map(
                     floor_map,
@@ -848,7 +882,11 @@ def main() -> None:
                         floor_map.floor_number if floor_map else 1,
                     )
             elif mode == "complete":
-                screen.draw_floor_complete(coins, floor_map.floor_number if floor_map else 1)
+                screen.draw_floor_complete(
+                    coins, floor_map.floor_number if floor_map else 1,
+                    floor_map=floor_map, character_id=selected_character_id,
+                    party=campaign_roster, decks=campaign_decks, relic_ids=relic_ids,
+                )
             elapsed = time.monotonic() - frame_start
             if elapsed < 1 / 60:
                 time.sleep(1 / 60 - elapsed)
