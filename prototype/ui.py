@@ -173,6 +173,10 @@ CARD_ILLUSTRATION_FILES = {
         "카르마": "D/karma.png",
     },
 }
+COMMON_CARD_ILLUSTRATION_FILES = {
+    "도발": "dobal.png", "호신술": "guard.png", "함성": "yell.png",
+    "응급 처치": "heal.png", "자신감": "halsuida.png", "공격": "attack.png",
+}
 
 
 @dataclass(frozen=True)
@@ -342,9 +346,10 @@ class BattleScreen:
             for character_id, cards in CARD_ILLUSTRATION_FILES.items()
             for card_name, relative_path in cards.items()
         }
-        self.attack_card_illustration = p2d.load_image(
-            str(asset_root / "images" / "card_art" / "attack.png")
-        )
+        self.common_card_illustrations = {
+            card_name: p2d.load_image(str(asset_root / "images" / "card_art" / filename))
+            for card_name, filename in COMMON_CARD_ILLUSTRATION_FILES.items()
+        }
         if loading_progress:
             loading_progress(0.91, "스킬 카드 준비 중")
         self.action_cursor = 0
@@ -525,6 +530,7 @@ class BattleScreen:
             "slow": f"남은 턴 동안 속도가 {int(effect.amount)} 감소합니다.",
             "stun": "다음 행동을 건너뜁니다.",
             "vulnerable": f"다음 피격 피해가 {int(effect.amount * 100)}% 증가하고, 피격 후 해제됩니다.",
+            "immunity": "다음 피해를 1회 무효화합니다.",
             "rest_lock": "휴식할 수 없습니다. 턴 종료 시 턴 수가 1 감소합니다.",
             "blind": "맹목을 건 상대만 공격할 수 있습니다. 그 상대가 쓰러지면 해제됩니다.",
             "time_stop": "다음 턴 동안 속도가 1이 됩니다." if effect.turns == 2 else "이번 턴 속도가 1입니다.",
@@ -668,6 +674,15 @@ class BattleScreen:
 
     @staticmethod
     def _card_description_lines(card: SkillCard, other_side: str = "적") -> list[str]:
+        common_lines = {
+            "도발": ["GOOD 맹목 1턴", "PERFECT 맹목 2턴"],
+            "호신술": ["다음 피해 1회", "완전 면역"],
+            "함성": ["무작위 다른 적", "추가 피해 30%"],
+            "응급 처치": ["최저 체력 아군", "피해 50% 회복"],
+            "자신감": ["다음 차례 취약 +25%", "공격 피해 +30%"],
+        }
+        if card.name in common_lines and not card.source_enemy_id:
+            return common_lines[card.name]
         if card.splash_ratio:
             percent = int(card.splash_ratio * 100)
             return [f"강공 · 피해 {percent}%", f"다른 {other_side} 1명"]
@@ -706,8 +721,8 @@ class BattleScreen:
             )
             return
         illustration = self.card_illustrations.get((character_id, card.name))
-        if not illustration and card.name == "공격":
-            illustration = self.attack_card_illustration
+        if not illustration:
+            illustration = self.common_card_illustrations.get(card.name)
         if not illustration:
             return
         art_width = round(draw_w * 0.88)

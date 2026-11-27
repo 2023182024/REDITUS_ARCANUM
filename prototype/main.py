@@ -11,7 +11,7 @@ import pico2d as p2d
 from battle import Battle
 from campaign import FloorOne, FloorThree, FloorTwo
 from campaign_economy import SKIP_CARD_REWARD_COINS, STARTING_COINS, ShopOffer, victory_coins
-from cards import MAX_DECK_SIZE, SkillCard, enemy_skills, player_reward_card, starter_deck
+from cards import COMMON_CARD_IDS, MAX_DECK_SIZE, SkillCard, common_card, enemy_skills, player_reward_card, starter_deck
 from campaign_ui import MAP_UNROLL_SECONDS, CampaignScreen, MapPan
 from loading_screen import LoadingScreen
 from relics import MAX_RELICS, RELICS
@@ -70,6 +70,9 @@ def main() -> None:
         relic_ids: list[str] = []
         campaign_roster: list[PlayerCharacter] = []
         shop = ShopSession()
+        shop_card_offer_index: int | None = None
+        shop_card_target_id: str | None = None
+        pending_shop_card: SkillCard | None = None
         revive_offer_index: int | None = None
         pending_relic_offer: ShopOffer | None = None
         level_up_character_id: str | None = None
@@ -255,7 +258,10 @@ def main() -> None:
                 mode = "complete"
             else:
                 mode = "map"
-                map_notice = f"{hero.name if hero else character_id}의 덱에 {reward_card.name} 추가 · {pending_reward_source}의 스킬"
+                source_label = (
+                    f"{pending_reward_source}의 스킬" if reward_card.source_enemy_id else "공용 스킬"
+                )
+                map_notice = f"{hero.name if hero else character_id}의 덱에 {reward_card.name} 추가 · {source_label}"
                 if completed_kind != "reward":
                     map_notice += f" · 코인 {last_coin_reward}개"
                 map_notice_until = time.monotonic() + 4.0
@@ -322,15 +328,18 @@ def main() -> None:
                 campaign_roster.append(recruit)
                 finish_map_reward(f"동료 영입 · {recruit.name}")
                 return
-            reward_options = [
+            enemy_reward_options = [
                 (source_name, skill)
                 for source_name, enemy_id in floor_map.reward_sources
                 if not starred or enemy_id in ("twin_guard", "barrel_jester", "oracle_clock")
                 for skill in enemy_skills(enemy_id)
                 if skill.rewardable
             ]
-            random.shuffle(reward_options)
-            reward_options = reward_options[:3]
+            random.shuffle(enemy_reward_options)
+            reward_options = enemy_reward_options[:3 if starred else 2]
+            if not starred:
+                reward_options.append(("공용 스킬", common_card(random.choice(COMMON_CARD_IDS))))
+                random.shuffle(reward_options)
             reward_character_id = selected_character_id
             reward_cursor = -1
             reward_stage = "card"
@@ -440,6 +449,13 @@ def main() -> None:
                             screen.handle_key(battle, event.key)
                         elif mode == "shop":
                             leave_shop()
+                        elif mode == "shop_card_target":
+                            shop_card_offer_index = None
+                            pending_shop_card = None
+                            mode = "shop"
+                        elif mode == "shop_card_replace":
+                            shop_card_target_id = None
+                            mode = "shop_card_target"
                         elif mode == "revive_target":
                             revive_offer_index = None
                             mode = "shop"
@@ -496,9 +512,12 @@ def main() -> None:
                         map_scroll_y = map_pan.move(x, y, map_scroll_y, screen.max_map_scroll(floor_map))
                     elif mode == "battle" and battle:
                         screen.handle_mouse_move(battle, x, y)
-                    elif mode == "card_replace":
+                    elif mode in ("card_replace", "shop_card_replace"):
                         replace_index = screen.card_replace_at(x, y)
                         card_replace_cursor = replace_index if replace_index is not None else -1
+                    elif mode == "shop_card_target":
+                        hover_index = screen.reward_character_at(x, y)
+                        reward_character_cursor = hover_index if hover_index is not None else -1
                     elif mode == "reward":
                         if reward_stage == "card":
                             hover_index = screen.reward_choice_at(x, y)
@@ -615,6 +634,45 @@ def main() -> None:
                             replace_index = screen.card_replace_at(x, y)
                             if replace_index is not None:
                                 claim_reward(pending_reward_target_id, replace_index)
+                    elif mode == "shop_card_target" and shop_card_offer_index is not None:
+                        if screen.reward_character_back_clicked(x, y):
+                            shop_card_offer_index = None
+                            pending_shop_card = None
+                            mode = "shop"
+                        else:
+                            character_index = screen.reward_character_at(x, y)
+                            if character_index is not None and character_index < len(campaign_roster):
+                                shop_card_target_id = campaign_roster[character_index].unit_id
+                                purchase = shop.purchase_card(
+                                    shop_card_offer_index, shop_card_target_id, coins,
+                                    campaign_roster, campaign_decks,
+                                )
+                                if purchase.kind == "replace_card":
+                                    card_replace_cursor = -1
+                                    mode = "shop_card_replace"
+                                elif purchase.kind == "card":
+                                    coins = purchase.coins
+                                    mode = "shop"
+                                    shop_card_offer_index = None
+                                    shop_card_target_id = None
+                                    pending_shop_card = None
+                    elif mode == "shop_card_replace" and shop_card_target_id and shop_card_offer_index is not None:
+                        if screen.card_replace_cancel_clicked(x, y):
+                            shop_card_target_id = None
+                            mode = "shop_card_target"
+                        else:
+                            replace_index = screen.card_replace_at(x, y)
+                            if replace_index is not None:
+                                purchase = shop.purchase_card(
+                                    shop_card_offer_index, shop_card_target_id, coins,
+                                    campaign_roster, campaign_decks, replace_index,
+                                )
+                                if purchase.kind == "card":
+                                    coins = purchase.coins
+                                    mode = "shop"
+                                    shop_card_offer_index = None
+                                    shop_card_target_id = None
+                                    pending_shop_card = None
                     elif mode == "level_up_result" and level_up_result:
                         if (
                             screen.level_up_result_confirm_clicked(x, y)
@@ -648,6 +706,11 @@ def main() -> None:
                                 elif purchase.kind == "select_revive_target":
                                     revive_offer_index = offer_index
                                     mode = "revive_target"
+                                elif purchase.kind == "select_card_target" and purchase.item_id:
+                                    shop_card_offer_index = offer_index
+                                    pending_shop_card = common_card(purchase.item_id)
+                                    reward_character_cursor = -1
+                                    mode = "shop_card_target"
                     elif mode == "revive_target" and revive_offer_index is not None:
                         if screen.revive_cancel_clicked(x, y):
                             revive_offer_index = None
@@ -768,6 +831,22 @@ def main() -> None:
                     shop.notice,
                     floor_number=floor_map.floor_number,
                 )
+            elif mode == "shop_card_target" and pending_shop_card:
+                screen.draw_reward_character_choice(
+                    pending_shop_card, "상점", campaign_roster, campaign_decks,
+                    reward_character_cursor, coins, floor_map.floor_number if floor_map else 1,
+                    shop_purchase=True,
+                )
+            elif mode == "shop_card_replace" and pending_shop_card and shop_card_target_id:
+                target_hero = next(
+                    (hero for hero in campaign_roster if hero.unit_id == shop_card_target_id), None
+                )
+                if target_hero:
+                    screen.draw_card_replacement(
+                        target_hero, pending_shop_card, "상점",
+                        campaign_decks[shop_card_target_id], card_replace_cursor,
+                        floor_map.floor_number if floor_map else 1,
+                    )
             elif mode == "revive_target" and revive_offer_index is not None:
                 screen.draw_revive_targets(campaign_roster, shop.offers[revive_offer_index].price)
             elif mode == "level_up_result" and level_up_result:

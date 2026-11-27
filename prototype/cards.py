@@ -62,6 +62,10 @@ class SkillCard:
                 "borrow_card": "복제",
                 "time_pressure": "강박",
                 "time_stop": "시간 정지",
+                "taunt": "맹목",
+                "immunity": "피해 면역",
+                "first_aid": "회복",
+                "confidence": "자신감",
             }.get(self.effect_key, "공격")
         return "공격"
 
@@ -116,8 +120,26 @@ def starter_deck(character_id: str) -> list[SkillCard]:
 
 
 def player_reward_card(enemy_skill: SkillCard) -> SkillCard:
-    """Copy an enemy skill into a player deck at normal player-card damage scale."""
-    return replace(enemy_skill, power=enemy_skill.power * PLAYER_CARD_DAMAGE_SCALE)
+    """Scale stolen enemy skills once; shared cards already use player ratios."""
+    scale = PLAYER_CARD_DAMAGE_SCALE if enemy_skill.source_enemy_id else 1.0
+    return replace(enemy_skill, power=enemy_skill.power * scale)
+
+
+COMMON_CARD_IDS = ("dobal", "guard", "yell", "heal", "halsuida", "attack")
+
+
+def common_card(card_id: str) -> SkillCard:
+    """Return a fresh, ready-to-use shared card at its displayed damage ratio."""
+    if card_id == "attack":
+        return replace(starter_deck("A")[0])
+    templates = {
+        "dobal": SkillCard("도발", "GOOD 적중 시 자신에게 맹목 1턴 · PERFECT 시 2턴", 0.3, effect_key="taunt"),
+        "guard": SkillCard("호신술", "다음 피해 1회 면역", 0.4, effect_key="immunity"),
+        "yell": SkillCard("함성", "무작위 다른 적 1명에게 피해량의 30% 추가 피해", 0.3, splash_ratio=0.3),
+        "heal": SkillCard("응급 처치", "피해량의 50%만큼 체력이 가장 낮은 아군 회복", 0.1, effect_key="first_aid"),
+        "halsuida": SkillCard("자신감", "다음 차례에 자신에게 취약 25% · 가하는 피해 30% 증가", 0.6, effect_key="confidence"),
+    }
+    return templates[card_id]
 
 
 FLOOR_THREE_SKILLS = {

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from campaign_economy import (
     SHOP_REROLL_STEP, ShopOffer, adjusted_price, make_shop_offers, party_heal_offer, revive_hp, shop_heal_amount,
 )
-from cards import SkillCard, starter_deck
+from cards import MAX_DECK_SIZE, SkillCard, common_card, starter_deck
 from relics import MAX_RELICS, RELIC_BY_ID
 from units import PlayerCharacter, create_party
 
@@ -72,6 +72,9 @@ class ShopSession:
             self.notice = "코인이 부족합니다."
             return ShopAction("none", coins)
 
+        if offer.category == "card":
+            return ShopAction("select_card_target", coins, offer.item_id, offer)
+
         if offer.category == "recruit":
             coins -= offer.price
             decks[offer.item_id] = starter_deck(offer.item_id)
@@ -121,6 +124,38 @@ class ShopSession:
             return ShopAction("heal", coins, offer.item_id)
 
         return ShopAction("none", coins)
+
+    def purchase_card(
+        self, offer_index: int, character_id: str, coins: int,
+        party: list[PlayerCharacter], decks: dict[str, list[SkillCard]],
+        replace_index: int | None = None,
+    ) -> ShopAction:
+        if not 0 <= offer_index < len(self.offers):
+            return ShopAction("none", coins)
+        offer = self.offers[offer_index]
+        hero = next((member for member in party if member.unit_id == character_id), None)
+        if offer.category != "card" or not offer.available or offer.sold or not offer.item_id or hero is None:
+            return ShopAction("none", coins)
+        if coins < offer.price:
+            self.notice = "코인이 부족합니다."
+            return ShopAction("none", coins)
+        deck = decks[character_id]
+        if len(deck) >= MAX_DECK_SIZE and replace_index is None:
+            return ShopAction("replace_card", coins, character_id, offer)
+        if replace_index is not None and not 0 <= replace_index < len(deck):
+            return ShopAction("none", coins)
+        if replace_index is not None:
+            removed = deck.pop(replace_index)
+            for zone in (hero.hand, hero.discard, hero.deck):
+                if removed in zone:
+                    zone.remove(removed)
+                    break
+        card = common_card(offer.item_id)
+        deck.append(card)
+        hero.deck.append(card)
+        offer.sold = True
+        self.notice = f"{hero.name.split(' · ', 1)[0]}의 덱에 {card.name} 추가"
+        return ShopAction("card", coins - offer.price, character_id, offer)
 
     def replace_relic(
         self,

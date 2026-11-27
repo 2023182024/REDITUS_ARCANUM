@@ -7,6 +7,7 @@ import random
 from dataclasses import dataclass
 
 from relics import RELIC_BY_ID, RELICS
+from cards import COMMON_CARD_IDS, common_card
 from units import CHARACTER_DATA, PlayerCharacter
 
 
@@ -16,6 +17,7 @@ SKIP_CARD_REWARD_COINS = 20
 RELIC_PRICE = 70
 PARTY_HEAL_PRICE = 45
 REVIVE_PRICE = 60
+COMMON_CARD_PRICE = 50
 PARTY_HEAL_RATIO = 0.35
 SHOP_REROLL_STEP = 10
 
@@ -129,4 +131,11 @@ def make_shop_offers(
             "revive", "party", "부활약", "쓰러진 아군 한 명을 최대 체력의 50%로 부활",
             adjusted_price(REVIVE_PRICE, discount), base_price=REVIVE_PRICE,
         ))
+    card_id = random_source.choice(COMMON_CARD_IDS)
+    card = common_card(card_id)
+    card_offer = ShopOffer(
+        "card", card_id, card.name, card.description,
+        adjusted_price(COMMON_CARD_PRICE, discount), base_price=COMMON_CARD_PRICE,
+    )
+    pool.append(card_offer)
     return random_source.sample(pool, 3)

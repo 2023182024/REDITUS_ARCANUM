@@ -486,7 +486,7 @@ class CampaignScreen(BattleScreen):
         data = character_info(character_id)
         self.text(720, 777, title, 29, GOLD, centered=True)
         self.text(1180, 777, f"코인 {coins}", 16, GOLD, centered=True)
-        self.text(720, 738, "추가할 적 스킬을 선택하세요", 16, TEXT, centered=True)
+        self.text(720, 738, "추가할 스킬을 선택하세요", 16, TEXT, centered=True)
         self.reward_choice_rects.clear()
         if allow_skip:
             left, bottom, right, top = self.reward_skip_rect
@@ -524,7 +524,8 @@ class CampaignScreen(BattleScreen):
             for line_index, line in enumerate(lines):
                 self.text(center_x, description_y - line_index * 14 * content_scale, line, round(11 * content_scale), TEXT, centered=True)
             effect_color = MINT if card.status_key else MUTED
-            self.text(center_x, card_y + 20 * content_scale, f"×{card.power * PLAYER_CARD_DAMAGE_SCALE:.2f} · {card.short_effect()}", round(10 * content_scale), effect_color, centered=True)
+            display_power = card.power * PLAYER_CARD_DAMAGE_SCALE if card.source_enemy_id else card.power
+            self.text(center_x, card_y + 20 * content_scale, f"×{display_power:.2f} · {card.short_effect()}", round(10 * content_scale), effect_color, centered=True)
             self.image(self.card_frames[character_id], center_x, center_y, card_width, card_height)
         self.text(720, 205, "카드에 커서를 올려 강조 표시 · 클릭하여 선택", 14, MUTED, centered=True)
         p2d.update_canvas()
@@ -547,12 +548,14 @@ class CampaignScreen(BattleScreen):
         cursor: int,
         coins: int = 0,
         floor_number: int = 1,
+        *,
+        shop_purchase: bool = False,
     ) -> None:
         self._clear_page()
         background = self.battle_background_for_floor(floor_number)
         background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
         self.panel(110, 140, 1220, 680, (18, 24, 37), GOLD)
-        self.text(720, 777, "전투 승리 · 카드 추가 대상", 29, GOLD, centered=True)
+        self.text(720, 777, "상점 · 카드 추가 대상" if shop_purchase else "카드 보상 · 추가 대상", 29, GOLD, centered=True)
         self.text(1180, 777, f"코인 {coins}", 16, GOLD, centered=True)
         self.text(720, 738, "선택한 스킬을 추가할 캐릭터를 고르세요", 16, TEXT, centered=True)
 
@@ -565,7 +568,8 @@ class CampaignScreen(BattleScreen):
             PANEL,
             LINE,
         )
-        self.text(325, 665, f"{source_name}에게서 획득", 15, CORAL, centered=True)
+        source_label = "상점에서 구매" if shop_purchase else "공용 스킬 보상" if source_name == "공용 스킬" else f"{source_name}에게서 획득"
+        self.text(325, 665, source_label, 15, CORAL, centered=True)
         card_width = 178
         card_height = round(card_width * 188 / 140)
         card_x, card_y = 236, 359
@@ -649,7 +653,7 @@ class CampaignScreen(BattleScreen):
 
         left, bottom, right, top = self.reward_character_back_rect
         self.panel(left, bottom, right - left, top - bottom, PANEL_LIGHT, LINE)
-        self.text((left + right) / 2, (bottom + top) / 2, "보상 다시 고르기", 15, TEXT, centered=True)
+        self.text((left + right) / 2, (bottom + top) / 2, "상점으로" if shop_purchase else "보상 다시 고르기", 15, TEXT, centered=True)
         self.text(800, 158, "캐릭터에 커서를 올려 덱 확인 · 클릭하여 카드 추가", 14, MUTED, centered=True)
         p2d.update_canvas()
 
@@ -680,7 +684,8 @@ class CampaignScreen(BattleScreen):
 
         preview_rect = (72, 280, 312, 710)
         self.panel(preview_rect[0], preview_rect[1], preview_rect[2] - preview_rect[0], preview_rect[3] - preview_rect[1], PANEL_LIGHT, LINE)
-        self.text(192, 675, f"{source_name}에게서 획득", 13, CORAL, centered=True)
+        source_label = "상점에서 구매" if source_name == "상점" else "공용 스킬 보상" if source_name == "공용 스킬" else f"{source_name}에게서 획득"
+        self.text(192, 675, source_label, 13, CORAL, centered=True)
         card_width = 170
         card_height = round(card_width * 188 / 140)
         card_x, card_y = 107, 345
@@ -804,7 +809,7 @@ class CampaignScreen(BattleScreen):
             self.text(center_x, center_y, label, 22, color, centered=True)
 
     def _draw_shop_offer(self, x: int, offer: ShopOffer, party: list[PlayerCharacter], coins: int, hovered: bool) -> None:
-        category = {"recruit": "영입", "upgrade": "강화", "relic": "유물", "heal": "회복", "revive": "부활"}[offer.category]
+        category = {"recruit": "영입", "upgrade": "강화", "relic": "유물", "heal": "회복", "revive": "부활", "card": "스킬"}[offer.category]
         title, description = offer.title, offer.description
         sprite = None
         max_height = 264
@@ -824,6 +829,8 @@ class CampaignScreen(BattleScreen):
             sprite = self.shop_potion
         elif offer.category == "revive":
             sprite = self.shop_revive
+        elif offer.category == "card":
+            sprite = self.common_card_illustrations.get(offer.title)
         if sprite:
             scale = min(300 / sprite.w, max_height / sprite.h)
             w, h = round(sprite.w * scale), round(sprite.h * scale)

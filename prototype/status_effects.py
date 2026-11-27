@@ -21,6 +21,7 @@ class StatusEffect:
             "slow": "둔화",
             "stun": "기절",
             "vulnerable": "취약",
+            "immunity": "피해 면역",
             "rest_lock": "강박",
             "blind": "맹목",
             "time_stop": "시간 정지",
@@ -38,6 +39,8 @@ class StatusEffect:
             return f"{self.label} {self.turns}턴"
         if self.key == "vulnerable":
             return f"{self.label} {self.hits}회"
+        if self.key == "immunity":
+            return f"{self.label} {self.hits}회"
         return f"{self.label} 1회"
 
     def display(self) -> str:
@@ -47,6 +50,7 @@ class StatusEffect:
             "slow": f"-{int(self.amount)} SPD",
             "stun": "다음 행동 불가",
             "vulnerable": f"+{int(self.amount * 100)}% · {self.hits}회",
+            "immunity": f"다음 피해 {self.hits}회 무효",
             "rest_lock": f"휴식 불가 · {self.turns}T",
             "blind": f"지정된 상대만 공격 · {self.turns}T",
             "time_stop": "다음 턴 속도 1",
@@ -82,6 +86,8 @@ class StatusCollection:
             self.effects[key] = StatusEffect(key, turns=turns, target_id=target_id)
         elif key == "vulnerable":
             self.effects[key] = StatusEffect(key, turns=1, amount=amount, hits=max(1, hits))
+        elif key == "immunity":
+            self.effects[key] = StatusEffect(key, hits=max(1, hits))
         elif old:
             old.turns = max(old.turns, turns)
             old.amount = max(old.amount, amount)

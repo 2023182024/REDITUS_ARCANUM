@@ -54,6 +54,7 @@ class Battle:
     HEART_DEFEAT_HEAL_RATIO = 0.40
     PAWN_PROMOTION_ACTIONS = 3
     VULNERABLE_AMOUNT = 0.25
+    CONFIDENCE_DAMAGE_BONUS = 0.30
     BLEED_AMOUNT = 7
     BLEED_TURNS = 2
     PERFECT_MULTIPLIER = 1.6
@@ -150,6 +151,8 @@ class Battle:
         self.life_crystal_used_ids: set[str] = set()
         self.time_shard_used_ids: set[str] = set()
         self.next_attack_bonus_pct: dict[str, float] = {}
+        self.pending_confidence_round: dict[str, int] = {}
+        self.fresh_taunt_ids: set[str] = set()
         self._note("전투 시작 · 캐릭터별 덱에서 손패 3장을 뽑았습니다.")
         if self.encounter_id == "floor2_boss":
             self._note("1턴에 보스가 2회 행동합니다.")
@@ -205,6 +208,9 @@ class Battle:
         attacker: Combatant | None = None, fixed: bool = False,
     ) -> int:
         previous_hp = target.hp
+        if damage > 0 and target.statuses.consume("immunity"):
+            self._note(f"{target.name} · 호신술로 피해를 막았습니다.")
+            return 0
         boss = self.final_boss
         guard = self.guard_reduction_by_id.get(target.unit_id)
         if not fixed and guardable and guard and guard[0] == self.round:
@@ -381,6 +387,13 @@ class Battle:
             if not actor.alive:
                 self.order_index += 1
                 continue
+            if self.pending_confidence_round.get(actor.unit_id, self.round) < self.round:
+                self.pending_confidence_round.pop(actor.unit_id, None)
+                actor.statuses.apply("vulnerable", 1, self.VULNERABLE_AMOUNT, hits=1)
+                self.next_attack_bonus_pct[actor.unit_id] = (
+                    self.next_attack_bonus_pct.get(actor.unit_id, 0.0) + self.CONFIDENCE_DAMAGE_BONUS
+                )
+                self._note(f"{actor.name} · 자신감: 다음 공격 +30%, 취약 +25%")
             detonating = self.final_boss and self.final_boss.detonation_due(actor, self.round)
             if actor.statuses.has("stun") and not detonating:
                 actor.statuses.consume("stun")
@@ -409,6 +422,10 @@ class Battle:
         for unit in (*self.party, *self.enemies):
             if not unit.alive:
                 continue
+            if unit.unit_id in self.fresh_taunt_ids:
+                blind = unit.statuses.get("blind")
+                if blind:
+                    blind.turns += 1
             bleed_damage, removed = unit.statuses.end_round()
             if bleed_damage:
                 if isinstance(unit, PlayerCharacter) or self.final_boss:
@@ -424,6 +441,7 @@ class Battle:
                 self._note(f"{unit.name} · {label} 효과가 해제되었습니다.")
         for hero in self.party:
             hero.rested = False
+        self.fresh_taunt_ids.clear()
 
     def promotion_turns_left(self, pawn: Enemy) -> int:
         # The current action already counts once its card has been revealed.
@@ -708,6 +726,10 @@ class Battle:
         if target.alive:
             if key == "duel" and hp_damage:
                 target.statuses.apply("blind", 3, target_id=source.unit_id)
+            elif key == "taunt" and source.alive and quality in ("GOOD", "PERFECT") and hp_damage:
+                target.statuses.apply("blind", 2 if quality == "PERFECT" else 1, target_id=source.unit_id)
+                self.fresh_taunt_ids.add(target.unit_id)
+                self._note(f"{target.name} · {source.name}에게 맹목 적용")
             elif key == "shove" and quality != "MISS":
                 return not target.statuses.apply("stun", 1)
             elif key == "shell_game":
@@ -719,6 +741,8 @@ class Battle:
                 target.statuses.apply("time_stop", 2)
         if key == "guard_self":
             self._guard(source, 0.30)
+        elif key == "immunity":
+            source.statuses.apply("immunity", hits=1)
         elif key == "life_harvest" and source.alive and hp_damage:
             source.hp = min(source.max_hp, source.hp + round(hp_damage / 2))
         elif key == "lose_cards":
@@ -784,6 +808,8 @@ class Battle:
         stun_blocked |= self._apply_card_effect(hero, target, card, quality, min(dealt, previous_hp))
         if card.effect_key == "lumiel_heal" and quality in ("GOOD", "PERFECT"):
             self._heal_lowest_party_member(round(dealt * 0.40))
+        if card.effect_key == "first_aid":
+            self._heal_lowest_party_member(round(min(dealt, previous_hp) * 0.50), "응급 처치")
         if card.effect_key == "lumiel_guard":
             for ally in self.living_party:
                 if ally is not hero:
@@ -834,6 +860,9 @@ class Battle:
         if card.effect_key == "neira_focus":
             self.next_attack_timing_speed_scale[hero.unit_id] = self.FOCUS_TIMING_SPEED_SCALE
             self._note("집중 · 다음 공격의 게이지 속도가 감소합니다.")
+        if card.effect_key == "confidence":
+            self.pending_confidence_round[hero.unit_id] = self.round
+            self._note(f"{hero.name} · 다음 차례에 자신감 발동 예약")
 
         hero.make_discard(card)
         if not target.alive:
@@ -851,14 +880,14 @@ class Battle:
         self.result_after = "actor"
         self.result_until = time.monotonic() + 0.9
 
-    def _heal_lowest_party_member(self, amount: int) -> None:
+    def _heal_lowest_party_member(self, amount: int, source_name: str = "치유의 파동") -> None:
         if amount <= 0 or not self.living_party:
             return
         target = min(self.living_party, key=lambda member: member.hp)
         healed = min(amount, target.max_hp - target.hp)
         if healed > 0:
             target.hp += healed
-            self._note(f"치유의 파동 · {target.name} 체력 {healed} 회복")
+            self._note(f"{source_name} · {target.name} 체력 {healed} 회복")
 
     def _defend_against(self, target: Combatant, raw_damage: float, skill: SkillCard, quality: str) -> int:
         if quality == "PERFECT" and skill.effect_key == "swan_veils":
@@ -915,9 +944,9 @@ class Battle:
         if boss:
             boss.hit_effect(self, source, target, skill, quality, min(damage, previous_hp))
             others = [hero for hero in self.living_party if hero is not target]
-            if key in ALL_PARTY_ATTACKS:
+            if key in ALL_PARTY_ATTACKS and not source.statuses.has("blind"):
                 extras.extend((hero, self._defend_against(hero, raw_damage, skill, quality)) for hero in others)
-            elif key in SPLASH and damage:
+            elif key in SPLASH and damage and not source.statuses.has("blind"):
                 count, ratio = SPLASH[key]
                 for other in self.rng.sample(others, min(count, len(others))):
                     dealt = self._receive_hit(other, damage * ratio)
@@ -982,6 +1011,8 @@ class Battle:
         primary_damage: int,
         card: SkillCard,
     ) -> list[tuple[Combatant, int]]:
+        if source.side == "enemy" and source.statuses.has("blind"):
+            return []
         if primary_damage <= 0 or (not card.splash_ratio and card.effect_key != "surprise"):
             return []
         candidates = self.living_party if source.side == "enemy" else self.living_enemies
