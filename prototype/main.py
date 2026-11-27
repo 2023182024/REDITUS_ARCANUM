@@ -10,10 +10,10 @@ import pico2d as p2d
 
 from battle import Battle
 from campaign import FloorOne, FloorThree, FloorTwo
-from campaign_economy import SKIP_CARD_REWARD_COINS, STARTING_COINS, ShopOffer, victory_coins
+from campaign_economy import SKIP_CARD_REWARD_COINS, STARTING_COINS, ShopOffer, choose_map_reward_kind, victory_coins
 from cards import (
     COMMON_CARD_IDS, MAX_DECK_SIZE, SkillCard,
-    available_ultimate_cards, common_card, enemy_skills, normal_card_count, should_offer_ultimate,
+    available_ultimate_cards, common_card, enemy_skills, normal_card_count,
     player_reward_card, starter_deck,
 )
 from campaign_ui import MAP_UNROLL_SECONDS, CampaignScreen, MapPan
@@ -86,6 +86,7 @@ def main() -> None:
         next_roll_at = 0.0
         level_up_roll_range = (1, 9)
         level_up_result: tuple[str, str, int, dict[str, int], dict[str, int]] | None = None
+        level_up_from_reward = False
         last_coin_reward = 0
         reward_coins_paid = False
         running = True
@@ -94,6 +95,7 @@ def main() -> None:
         def reset_campaign() -> None:
             nonlocal departure_started_at, selected_character_id, floor_map, battle, active_node_id
             nonlocal map_scroll_y, map_notice, map_notice_until, coins, reward_coins_paid
+            nonlocal level_up_from_reward
             screen.close_deck_preview()
             departure_started_at = None
             selected_character_id = None
@@ -109,6 +111,7 @@ def main() -> None:
             coins = STARTING_COINS
             shop.reset()
             reward_coins_paid = False
+            level_up_from_reward = False
 
         def handle_debug_shortcut(event) -> bool:
             """Temporary shortcut to the third-floor recovery node with a full party."""
@@ -303,6 +306,7 @@ def main() -> None:
             nonlocal reward_cursor, reward_stage, reward_character_cursor
             nonlocal pending_reward_card, pending_reward_source
             nonlocal last_coin_reward, pending_reward_relic_id
+            nonlocal level_up_from_reward
             if floor_map is None:
                 return
             active_node_id = node_id
@@ -310,14 +314,16 @@ def main() -> None:
             ultimate_candidates = available_ultimate_cards(
                 [hero.unit_id for hero in campaign_roster], campaign_decks,
             )
-            ultimate_reward = should_offer_ultimate(
+            reward_kind = choose_map_reward_kind(
                 starred=starred, floor_number=floor_map.floor_number,
-                available_count=len(ultimate_candidates), random_value=random.random,
+                ultimate_available=bool(ultimate_candidates),
             )
-            reward_kind = "ultimate" if ultimate_reward else "card" if starred else random.choices(
-                ("card", "relic", "character"), weights=(75, 15, 10), k=1
-            )[0]
             last_coin_reward = 0
+            if reward_kind == "upgrade":
+                level_up_from_reward = True
+                reward_character_cursor = -1
+                mode = "reward_upgrade_target"
+                return
             if reward_kind == "relic":
                 available_relics = [relic.relic_id for relic in RELICS if relic.relic_id not in relic_ids]
                 if not available_relics:
@@ -433,7 +439,7 @@ def main() -> None:
                 level_up_result = (hero.name, stat_names[level_up_stat], roll, before, after)
                 mode = "level_up_result"
             else:
-                mode = "shop"
+                mode = "reward_upgrade_target" if level_up_from_reward else "shop"
             level_up_character_id = None
             level_up_stat = None
             level_up_spinning = False
@@ -444,13 +450,17 @@ def main() -> None:
                 finish_level_up(displayed_roll)
 
         def confirm_level_up_result() -> None:
-            nonlocal level_up_result, mode
+            nonlocal level_up_result, mode, level_up_from_reward
             if not level_up_result:
                 return
             _, stat_name, roll, _, _ = level_up_result
             level_up_result = None
-            mode = "shop"
-            shop.notice = f"강화 완료 · {stat_name} +{roll}"
+            if level_up_from_reward:
+                level_up_from_reward = False
+                finish_map_reward(f"강화 완료 · {stat_name} +{roll}")
+            else:
+                mode = "shop"
+                shop.notice = f"강화 완료 · {stat_name} +{roll}"
 
         while running:
             frame_start = time.monotonic()
@@ -493,6 +503,8 @@ def main() -> None:
                         elif mode == "level_up":
                             pass
                         elif mode == "level_up_result":
+                            pass
+                        elif mode == "reward_upgrade_target":
                             pass
                         elif mode in ("select", "map", "complete"):
                             map_pan = None
@@ -539,6 +551,9 @@ def main() -> None:
                         replace_index = screen.card_replace_at(x, y)
                         card_replace_cursor = replace_index if replace_index is not None else -1
                     elif mode == "shop_card_target":
+                        hover_index = screen.reward_character_at(x, y)
+                        reward_character_cursor = hover_index if hover_index is not None else -1
+                    elif mode == "reward_upgrade_target":
                         hover_index = screen.reward_character_at(x, y)
                         reward_character_cursor = hover_index if hover_index is not None else -1
                     elif mode == "reward":
@@ -653,6 +668,15 @@ def main() -> None:
                             if character_index is not None and character_index < len(campaign_roster):
                                 reward_character_cursor = character_index
                                 claim_reward(campaign_roster[character_index].unit_id)
+                    elif mode == "reward_upgrade_target":
+                        character_index = screen.reward_character_at(x, y)
+                        if character_index is not None and character_index < len(campaign_roster):
+                            level_up_character_id = campaign_roster[character_index].unit_id
+                            level_up_stat = None
+                            level_up_spinning = False
+                            displayed_roll = 0
+                            level_up_roll_range = (1, 9)
+                            mode = "level_up"
                     elif mode == "card_replace" and pending_reward_target_id:
                         if screen.card_replace_cancel_clicked(x, y):
                             back_from_reward_selection()
@@ -725,6 +749,7 @@ def main() -> None:
                                     level_up_stat = None
                                     level_up_spinning = False
                                     level_up_roll_range = (1, 9)
+                                    level_up_from_reward = False
                                     mode = "level_up"
                                 elif purchase.kind == "replace_relic" and purchase.offer:
                                     pending_relic_offer = purchase.offer
@@ -878,6 +903,11 @@ def main() -> None:
             elif mode == "level_up_result" and level_up_result:
                 hero_name, stat_name, roll, before, after = level_up_result
                 screen.draw_level_up_result(hero_name, stat_name, roll, before, after)
+            elif mode == "reward_upgrade_target":
+                screen.draw_reward_upgrade_target(
+                    campaign_roster, reward_character_cursor,
+                    floor_map.floor_number if floor_map else 1,
+                )
             elif mode == "level_up" and level_up_character_id:
                 hero = next(
                     (member for member in campaign_roster if member.unit_id == level_up_character_id),
@@ -896,6 +926,7 @@ def main() -> None:
                         displayed_roll if level_up_spinning else 0,
                         level_up_roll_range,
                         coins,
+                        reward=level_up_from_reward,
                     )
             elif mode == "relic_replace" and pending_relic_offer and pending_relic_offer.item_id:
                 screen.draw_relic_replacement(

@@ -7,7 +7,7 @@ import random
 from dataclasses import dataclass
 
 from relics import RELIC_BY_ID, RELICS
-from cards import COMMON_CARD_IDS, common_card
+from cards import COMMON_CARD_IDS, common_card, should_offer_ultimate
 from units import CHARACTER_DATA, PlayerCharacter
 
 
@@ -20,6 +20,29 @@ REVIVE_PRICE = 60
 COMMON_CARD_PRICE = 50
 PARTY_HEAL_RATIO = 0.35
 SHOP_REROLL_STEP = 10
+MAP_REWARD_WEIGHTS = {
+    "card": 37.5,
+    "upgrade": 37.5,
+    "relic": 15,
+    "character": 10,
+}
+
+
+def choose_map_reward_kind(
+    *, starred: bool, floor_number: int, ultimate_available: bool,
+    rng: random.Random | None = None,
+) -> str:
+    random_source = rng or random
+    if should_offer_ultimate(
+        starred=starred, floor_number=floor_number,
+        available_count=int(ultimate_available), random_value=random_source.random,
+    ):
+        return "ultimate"
+    if starred:
+        return "card"
+    return random_source.choices(
+        tuple(MAP_REWARD_WEIGHTS), weights=tuple(MAP_REWARD_WEIGHTS.values()), k=1,
+    )[0]
 
 
 @dataclass

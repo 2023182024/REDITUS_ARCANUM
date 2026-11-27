@@ -916,6 +916,33 @@ class CampaignScreen(BattleScreen):
             elif not hero.alive:
                 self.text(505, y, "전투 불능", 14, MUTED)
 
+    def draw_reward_upgrade_target(
+        self, party: list[PlayerCharacter], cursor: int, floor_number: int,
+    ) -> None:
+        self._clear_page()
+        background = self.battle_background_for_floor(floor_number)
+        background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        self.panel(215, 185, 1010, 630, (20, 27, 41), GOLD)
+        self.text(720, 746, "스테이지 보상 · 캐릭터 강화", 29, GOLD, centered=True)
+        self.text(720, 705, "강화할 캐릭터를 선택하세요 · 코인은 소모되지 않습니다", 16, TEXT, centered=True)
+        self.reward_character_rects.clear()
+        for index, hero in enumerate(party):
+            column, row = index % 2, index // 2
+            left = 275 + column * 455
+            bottom = 470 - row * 215
+            rect = (left, bottom, left + 430, bottom + 175)
+            self.reward_character_rects.append(rect)
+            hovered = index == cursor
+            self.panel(left, bottom, 430, 175, (48, 45, 40) if hovered else PANEL, GOLD if hovered else hero.accent)
+            self.image(self.portraits[hero.unit_id], left + 72, bottom + 90, 100, 145)
+            self.text(left + 145, bottom + 137, hero.name.split(" · ", 1)[0], 20, hero.accent)
+            self.text(left + 345, bottom + 137, f"Lv.{hero.level}", 14, GOLD)
+            self.text(left + 145, bottom + 99, f"HP {hero.hp}/{hero.max_hp}", 15, TEXT)
+            self.text(left + 145, bottom + 69, f"ATK {hero.attack}", 15, TEXT)
+            self.text(left + 275, bottom + 69, f"SPD {hero.speed}", 15, TEXT)
+            self.text(left + 145, bottom + 36, "선택하여 강화", 13, GOLD if hovered else MUTED)
+        p2d.update_canvas()
+
     def draw_level_up(
         self,
         hero: PlayerCharacter,
@@ -924,12 +951,16 @@ class CampaignScreen(BattleScreen):
         number: int,
         roll_range: tuple[int, int],
         coins: int,
+        *,
+        reward: bool = False,
     ) -> None:
         self._clear_page()
         self.panel(215, 192, 1010, 610, (20, 27, 41), GOLD)
-        self.text(720, 748, f"{hero.name} · 레벨 강화", 28, GOLD, centered=True)
+        heading = "보상 · 레벨 강화" if reward else "레벨 강화"
+        self.text(720, 748, f"{hero.name} · {heading}", 28, GOLD, centered=True)
         self.text(720, 706, f"Lv.{hero.level} → Lv.{hero.level + 1}  ·  전체 스탯 +10%p", 17, TEXT, centered=True)
-        self.text(720, 672, f"코인 {coins}  ·  추가 강화 수치 {roll_range[0]}~{roll_range[1]} 룰렛", 14, MUTED, centered=True)
+        price_label = "무료 보상" if reward else f"코인 {coins}"
+        self.text(720, 672, f"{price_label}  ·  추가 강화 수치 {roll_range[0]}~{roll_range[1]} 룰렛", 14, MUTED, centered=True)
         stat_labels = {"hp": "최대 체력", "attack": "공격력", "speed": "속도"}
         self.level_up_stat_rects.clear()
         for stat, center_x in (("hp", 405), ("attack", 720), ("speed", 1035)):

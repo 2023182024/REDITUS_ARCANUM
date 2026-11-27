@@ -104,7 +104,7 @@ class PlayerCharacter(Combatant):
         self.max_hp = round(self.base_max_hp * factor + self.bonus_max_hp)
         self.attack = round(self.base_attack * factor + self.bonus_attack)
         self.speed = round(self.base_speed * factor + self.bonus_speed)
-        self.hp = min(self.max_hp, self.hp + self.max_hp - old_max_hp)
+        self.hp = min(self.max_hp, self.hp + self.max_hp - old_max_hp) if self.alive else 0
 
     def level_up_roll_range(self, stat: str) -> tuple[int, int]:
         narrowing = self.same_stat_levelups if stat == self.last_level_up_stat else 0
