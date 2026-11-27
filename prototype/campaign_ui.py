@@ -25,7 +25,8 @@ import pico2d as p2d
 # Cell order in the three-column atlas, read from the top left.
 MAP_SEALS = {
     "start": (0, "시작"), "battle": (1, "전투"), "elite": (2, "정예"),
-    "shop": (3, "상점"), "reward": (4, "보상"), "boss": (5, "층 보스"),
+    "shop": (3, "상점"), "reward": (4, "보상"), "heal": (4, "완전 회복"),
+    "boss": (5, "층 보스"),
 }
 SEPIA = (66, 42, 27)
 BRASS = (166, 121, 57)
@@ -407,6 +408,12 @@ class CampaignScreen(BattleScreen):
             round(92 * min(SCALE_X, SCALE_Y)), round(92 * min(SCALE_X, SCALE_Y)),
         )
         self.map_seals.opacify(1.0)
+        if node.kind == "heal":
+            heal_color = MINT if state != "locked" else (105, 138, 129)
+            self.circle(x, seal_y, 48, heal_color)
+            self.circle(x + 33, seal_y + 26, 13, SEPIA, filled=True)
+            self.rect(x + 24, seal_y + 23, 18, 6, heal_color)
+            self.rect(x + 30, seal_y + 17, 6, 18, heal_color)
         if state == "cleared":
             self.circle(x + 28, seal_y - 8, 12, (35, 90, 77), filled=True)
             self.line(x + 22, seal_y - 7, x + 26, seal_y - 12, TEXT)

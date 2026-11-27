@@ -170,13 +170,14 @@ class FloorThree(FloorTwo):
             "left_reward": MapNode("left_reward", "왼쪽 보관함", "reward", left, 1300, self.branch_groups[2]),
             "old_battle": MapNode("old_battle", "잿빛 잔영", "battle", outer, 1465, ("old_elite",), encounter_id="floor3_ash"),
             "old_elite": MapNode("old_elite", "1층의 강적", "elite", outer, 1630, ("old_reward",), encounter_id="floor3_rematch_1"),
-            "old_reward": MapNode("old_reward", "잿빛 전리품", "reward", outer, 1795, ("shop_b",), starred=True),
-            "inner_reward": MapNode("inner_reward", "안쪽 보관함", "reward", inner, 1630, ("shop_b",)),
+            "old_reward": MapNode("old_reward", "잿빛 전리품", "reward", outer, 1795, ("recovery",), starred=True),
+            "inner_reward": MapNode("inner_reward", "안쪽 보관함", "reward", inner, 1630, ("recovery",)),
             "late_battle": MapNode("late_battle", "체스판", "battle", right, 1300, ("late_reward",), encounter_id="floor3_board"),
             "late_reward": MapNode("late_reward", "봉인된 보물함", "reward", right, 1465, ("archive_elite",), starred=True),
-            "archive_elite": MapNode("archive_elite", "2층의 강적", "elite", right, 1630, ("shop_b",), encounter_id="floor3_rematch_2"),
-            "shop_b": MapNode("shop_b", "마지막 상점", "shop", center, 1960, ("boss3",)),
-            "boss3": MapNode("boss3", "기계 백조", "boss", center, 2125, encounter_id=ENCOUNTER_ID),
+            "archive_elite": MapNode("archive_elite", "2층의 강적", "elite", right, 1630, ("recovery",), encounter_id="floor3_rematch_2"),
+            "recovery": MapNode("recovery", "파티 완전 회복", "heal", center, 1960, ("shop_b",)),
+            "shop_b": MapNode("shop_b", "마지막 상점", "shop", center, 2125, ("boss3",)),
+            "boss3": MapNode("boss3", "기계 백조", "boss", center, 2290, encounter_id=ENCOUNTER_ID),
         }
         self.edges = tuple((node.node_id, target) for node in self.nodes.values() for target in node.next_nodes)
         self.is_complete = False

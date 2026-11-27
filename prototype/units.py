@@ -179,6 +179,12 @@ def create_party(
     return party
 
 
+def fully_restore_party(party: list[PlayerCharacter]) -> None:
+    for hero in party:
+        hero.hp = hero.max_hp
+        hero.alive = True
+
+
 FLOOR_THREE_UNITS = {
     "spade": ("흑철 결투기사", 270, 24, 102, (137, 156, 218)),
     "diamond": ("황금 세공사", 245, 26, 116, (230, 170, 98)),

@@ -17,7 +17,7 @@ from loading_screen import LoadingScreen
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
 from shop import ShopSession
-from units import CHARACTER_DATA, PlayerCharacter, create_party
+from units import CHARACTER_DATA, PlayerCharacter, create_party, fully_restore_party
 from ui import HEIGHT, SCALE_X, SCALE_Y, WIDTH
 
 
@@ -343,6 +343,11 @@ def main() -> None:
                 mode = "shop"
             elif node.kind == "reward":
                 begin_map_reward(node_id)
+            elif node.kind == "heal":
+                fully_restore_party(campaign_roster)
+                floor_map.complete_node(node_id)
+                map_notice = "파티 전원 완전 회복 · 마지막 상점이 열렸습니다."
+                map_notice_until = time.monotonic() + 4.0
             elif node.kind in ("battle", "elite", "boss"):
                 encounter = node.encounter_id or "corridor"
                 if campaign_roster:
@@ -720,9 +725,7 @@ def main() -> None:
                     if floor_map is not floor_transition_target:
                         floor_map = floor_transition_target
                         map_scroll_y = 0
-                        for hero in campaign_roster:
-                            hero.hp = hero.max_hp
-                            hero.alive = True
+                        fully_restore_party(campaign_roster)
                     screen.draw_map(
                         floor_map, selected_character_id, decks=campaign_decks,
                         coins=coins, party=campaign_roster, relic_ids=relic_ids,
