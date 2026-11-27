@@ -70,6 +70,7 @@ class CampaignScreen(BattleScreen):
         )
         map_art = asset_root / "images" / "ui" / "stage_map"
         self.map_scroll = p2d.load_image(str(map_art / "scroll.png"))
+        self.map_scroll_floor3 = p2d.load_image(str(map_art / "scroll_floor3.png"))
         self.map_seals = p2d.load_image(str(map_art / "seals.png"))
         self.map_binding = p2d.load_image(str(map_art / "binding.png"))
         self.map_nameplate = p2d.load_image(str(map_art / "nameplate.png"))
@@ -179,7 +180,7 @@ class CampaignScreen(BattleScreen):
             self._map_unroll_inset(floor_map, monotonic())
             if unroll_inset is None else unroll_inset
         )
-        self._draw_scroll_paper(scroll_y, maximum, inset)
+        self._draw_scroll_paper(scroll_y, maximum, inset, floor_map.floor_number)
         bottom += inset
         top -= inset
         clip = p2d.SDL_Rect(round(left * SCALE_X), HEIGHT - round(top * SCALE_Y),
@@ -308,8 +309,9 @@ class CampaignScreen(BattleScreen):
         height = self.map_viewport[3] - self.map_viewport[1]
         return round((height - 4) / 2 * eased)
 
-    def _draw_scroll_paper(self, scroll_y: int, maximum: int, inset: int) -> None:
+    def _draw_scroll_paper(self, scroll_y: int, maximum: int, inset: int, floor_number: int) -> None:
         left, bottom, right, top = self.map_viewport
+        scroll_image = self.map_scroll_floor3 if floor_number == 3 else self.map_scroll
         x = round((left + right) / 2 * SCALE_X)
         width = round((right - left - 24) * SCALE_X)
         height = top - bottom
@@ -324,8 +326,8 @@ class CampaignScreen(BattleScreen):
             (58, body_start - 58, bottom + inset - 42, 42),
             (body_end, 1474 - body_end, top - inset, 42),
         ):
-            self.map_scroll.clip_draw(
-                0, src_y, self.map_scroll.w, src_h, x,
+            scroll_image.clip_draw(
+                0, src_y, scroll_image.w, src_h, x,
                 round((dst_y + dst_h / 2) * SCALE_Y), width, round(dst_h * SCALE_Y),
             )
 
