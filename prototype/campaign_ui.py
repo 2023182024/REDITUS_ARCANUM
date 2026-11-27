@@ -507,6 +507,7 @@ class CampaignScreen(BattleScreen):
         card: SkillCard,
         source_name: str,
         party: list[PlayerCharacter],
+        decks: dict[str, list[SkillCard]],
         cursor: int,
         coins: int = 0,
         floor_number: int = 1,
@@ -567,39 +568,53 @@ class CampaignScreen(BattleScreen):
         )
         self.image(self.card_frames["enemy"], center_x, center_y, card_width, card_height)
 
-        count = len(party)
-        if count == 1:
-            slots = [(740, 350)]
-        elif count == 2:
-            slots = [(555, 440), (935, 440)]
-        elif count == 3:
-            slots = [(555, 440), (935, 440), (740, 205)]
-        else:
-            slots = [(555, 440), (935, 440), (555, 205), (935, 205)]
+        self.panel(505, 225, 330, 475, PANEL, LINE)
+        self.panel(850, 190, 440, 510, PANEL, LINE)
+        self.text(670, 716, "카드 추가 대상", 17, GOLD, centered=True)
+        self.text(1070, 716, "보유 스킬 덱", 17, GOLD, centered=True)
+        slots = [(518, 576 - index * 110) for index in range(len(party))]
         self.reward_character_rects.clear()
         for index, hero in enumerate(party):
             slot_x, slot_y = slots[index]
-            rect = (slot_x, slot_y, slot_x + 350, slot_y + 210)
+            rect = (slot_x, slot_y, slot_x + 304, slot_y + 100)
             self.reward_character_rects.append(rect)
             hovered = index == cursor
             edge = GOLD if hovered else hero.accent
             fill = (48, 45, 40) if hovered else PANEL
             self.panel(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], fill, edge)
-            self.image(self.portraits[hero.unit_id], rect[0] + 78, rect[1] + 112, 74, 111)
+            self.image(self.portraits[hero.unit_id], rect[0] + 52, rect[1] + 51, 55, 82)
             short_name = hero.name.split(" · ", 1)[0]
-            self.text(rect[0] + 145, rect[1] + 166, short_name, 16, hero.accent)
-            self.text(rect[2] - 16, rect[1] + 166, f"Lv.{hero.level}", 12, MUTED)
-            self.text(rect[0] + 145, rect[1] + 130, f"HP  {hero.hp}/{hero.max_hp}", 13, TEXT)
-            self.text(rect[0] + 145, rect[1] + 105, f"ATK  {hero.attack}", 13, TEXT)
-            self.text(rect[0] + 145, rect[1] + 80, f"SPD  {hero.effective_speed()}", 13, TEXT)
-            deck_count = len(hero.deck) + len(hero.hand) + len(hero.discard)
-            self.text(rect[0] + 145, rect[1] + 58, f"덱 {deck_count}/{MAX_DECK_SIZE}", 11, GOLD)
-            self.text(rect[0] + 145, rect[1] + 36, "이 캐릭터의 덱에 추가", 11, GOLD if hovered else MUTED)
+            self.text(rect[0] + 101, rect[1] + 77, short_name, 15, hero.accent)
+            self.text(rect[0] + 240, rect[1] + 77, f"Lv.{hero.level}", 11, MUTED)
+            self.text(rect[0] + 101, rect[1] + 53, f"HP {hero.hp}/{hero.max_hp}", 11, TEXT)
+            self.text(rect[0] + 101, rect[1] + 33, f"ATK {hero.attack}", 11, TEXT)
+            self.text(rect[0] + 207, rect[1] + 33, f"SPD {hero.effective_speed()}", 11, TEXT)
+            self.text(rect[0] + 101, rect[1] + 13,
+                      f"덱 {len(decks.get(hero.unit_id, []))}/{MAX_DECK_SIZE}", 11, GOLD)
+
+        if 0 <= cursor < len(party):
+            hero = party[cursor]
+            deck_cards = decks.get(hero.unit_id, [])
+            self.text(1070, 678, f"{hero.name.split(' · ', 1)[0]} · {len(deck_cards)}/{MAX_DECK_SIZE}",
+                      13, hero.accent, centered=True)
+            card_width = 116
+            card_height = round(card_width * 188 / 140)
+            for index, deck_card in enumerate(deck_cards[:MAX_DECK_SIZE]):
+                row, column = divmod(index, 3)
+                card_x = 880 + column * 132
+                card_y = 508 - row * 158
+                self._draw_skill_card_face(
+                    hero, deck_card,
+                    card_x + card_width / 2, card_y + card_height / 2,
+                    card_width / CARD_W,
+                )
+        else:
+            self.text(1070, 450, "캐릭터에 커서를 올려 덱을 확인하세요", 15, MUTED, centered=True)
 
         left, bottom, right, top = self.reward_character_back_rect
         self.panel(left, bottom, right - left, top - bottom, PANEL_LIGHT, LINE)
         self.text((left + right) / 2, (bottom + top) / 2, "보상 다시 고르기", 15, TEXT, centered=True)
-        self.text(720, 176, "캐릭터에 커서를 올려 강조 표시 · 클릭하여 덱에 추가", 14, MUTED, centered=True)
+        self.text(800, 158, "캐릭터에 커서를 올려 덱 확인 · 클릭하여 카드 추가", 14, MUTED, centered=True)
         p2d.update_canvas()
 
     def reward_character_back_clicked(self, x: int, y: int) -> bool:

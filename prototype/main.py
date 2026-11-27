@@ -820,6 +820,7 @@ def main() -> None:
                         pending_reward_card,
                         pending_reward_source,
                         campaign_roster,
+                        campaign_decks,
                         reward_character_cursor,
                         coins,
                         floor_map.floor_number if floor_map else 1,
