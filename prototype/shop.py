@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from campaign_economy import (
     SHOP_REROLL_STEP, ShopOffer, adjusted_price, make_shop_offers, party_heal_offer, revive_hp, shop_heal_amount,
 )
-from cards import MAX_DECK_SIZE, SkillCard, common_card, starter_deck
+from cards import MAX_DECK_SIZE, SkillCard, common_card, normal_card_count, starter_deck
 from relics import MAX_RELICS, RELIC_BY_ID
 from units import PlayerCharacter, create_party
 
@@ -140,9 +140,11 @@ class ShopSession:
             self.notice = "코인이 부족합니다."
             return ShopAction("none", coins)
         deck = decks[character_id]
-        if len(deck) >= MAX_DECK_SIZE and replace_index is None:
+        if normal_card_count(deck) >= MAX_DECK_SIZE and replace_index is None:
             return ShopAction("replace_card", coins, character_id, offer)
-        if replace_index is not None and not 0 <= replace_index < len(deck):
+        if replace_index is not None and (
+            not 0 <= replace_index < len(deck) or deck[replace_index].ultimate_owner_id
+        ):
             return ShopAction("none", coins)
         if replace_index is not None:
             removed = deck.pop(replace_index)

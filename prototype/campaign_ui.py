@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 from campaign import FloorOne, FloorTwo, MapNode
 from campaign_economy import SKIP_CARD_REWARD_COINS, ShopOffer, revive_hp, shop_heal_amount
-from cards import MAX_DECK_SIZE, PLAYER_CARD_DAMAGE_SCALE, SkillCard, starter_deck
+from cards import MAX_DECK_SIZE, PLAYER_CARD_DAMAGE_SCALE, SkillCard, normal_card_count, starter_deck
 from noticeboard import Noticeboard
 from relics import MAX_RELICS, RELIC_BY_ID
 from units import PlayerCharacter, character_info
@@ -91,6 +91,7 @@ class CampaignScreen(BattleScreen):
         self.reward_character_back_rect = (150, 152, 360, 201)
         self.reward_character_rects: list[tuple[int, int, int, int]] = []
         self.card_replace_rects: list[tuple[int, int, int, int]] = []
+        self.card_replace_indices: list[int] = []
         self.card_replace_cancel_rect = (74, 115, 310, 170)
         shop_art = asset_root / "images" / "ui" / "shop"
         self.coin_icon = p2d.load_image(str(shop_art / "coin1.png"))
@@ -430,7 +431,7 @@ class CampaignScreen(BattleScreen):
         cards = deck_cards if deck_cards is not None else starter_deck(character_id)
         self.panel(330, 160, 1080, 640, (18, 24, 37), GOLD)
         self.text(870, 756, f"{data['name']} · 스킬 덱", 25, data["accent"], centered=True)
-        self.text(870, 720, f"카드 {len(cards)}장", 13, MUTED, centered=True)
+        self.text(870, 720, f"일반 카드 {normal_card_count(cards)}/{MAX_DECK_SIZE} · 궁극 {len(cards) - normal_card_count(cards)}", 13, MUTED, centered=True)
         close = self.deck_preview_close_rect
         self.panel(close[0], close[1], close[2] - close[0], close[3] - close[1], PANEL_LIGHT, GOLD)
         self.text((close[0] + close[2]) / 2, (close[1] + close[3]) / 2, "닫기", 13, GOLD, centered=True)
@@ -459,7 +460,8 @@ class CampaignScreen(BattleScreen):
             for line_index, line in enumerate(lines):
                 self.text(center_x, description_y - line_index * 14 * content_scale, line, round(11 * content_scale), TEXT, centered=True)
             effect_color = MINT if card.status_key else MUTED
-            self.text(center_x, card_y + 20 * content_scale, f"×{card.power:.2f} · {card.short_effect()}", round(10 * content_scale), effect_color, centered=True)
+            card_label = "궁극 · 즉시 발동" if card.ultimate_owner_id else f"×{card.power:.2f} · {card.short_effect()}"
+            self.text(center_x, card_y + 20 * content_scale, card_label, round(10 * content_scale), effect_color, centered=True)
             self.image(self.card_frames[character_id], center_x, center_y, card_width, card_height)
 
     def toggle_deck_preview(self, character_id: str) -> None:
@@ -514,9 +516,8 @@ class CampaignScreen(BattleScreen):
             if index == cursor:
                 self._draw_card_rect(center_x, center_y, card_width, card_height, GOLD, inset=-5, filled=False)
             self._draw_card_rect(center_x, center_y, card_width, card_height, (31, 37, 50), inset=8)
-            self._draw_card_illustration(
-                character_id, card, center_x, center_y, card_width, card_height
-            )
+            frame_id = card.ultimate_owner_id or character_id
+            self._draw_card_illustration(frame_id, card, center_x, center_y, card_width, card_height)
             self.text(center_x, card_y + card_height + 18, source_name, 13, MUTED, centered=True)
             self.text(center_x, card_y + card_height - 22 * content_scale, card.name, round(13 * content_scale), GOLD, centered=True)
             lines = self._card_description_lines(card)
@@ -525,8 +526,9 @@ class CampaignScreen(BattleScreen):
                 self.text(center_x, description_y - line_index * 14 * content_scale, line, round(11 * content_scale), TEXT, centered=True)
             effect_color = MINT if card.status_key else MUTED
             display_power = card.power * PLAYER_CARD_DAMAGE_SCALE if card.source_enemy_id else card.power
-            self.text(center_x, card_y + 20 * content_scale, f"×{display_power:.2f} · {card.short_effect()}", round(10 * content_scale), effect_color, centered=True)
-            self.image(self.card_frames[character_id], center_x, center_y, card_width, card_height)
+            card_label = "궁극 · 즉시 발동" if card.ultimate_owner_id else f"×{display_power:.2f} · {card.short_effect()}"
+            self.text(center_x, card_y + 20 * content_scale, card_label, round(10 * content_scale), effect_color, centered=True)
+            self.image(self.card_frames[frame_id], center_x, center_y, card_width, card_height)
         self.text(720, 205, "카드에 커서를 올려 강조 표시 · 클릭하여 선택", 14, MUTED, centered=True)
         p2d.update_canvas()
 
@@ -630,16 +632,16 @@ class CampaignScreen(BattleScreen):
             self.text(rect[0] + 101, rect[1] + 33, f"ATK {hero.attack}", 11, TEXT)
             self.text(rect[0] + 207, rect[1] + 33, f"SPD {hero.effective_speed()}", 11, TEXT)
             self.text(rect[0] + 101, rect[1] + 13,
-                      f"덱 {len(decks.get(hero.unit_id, []))}/{MAX_DECK_SIZE}", 11, GOLD)
+                      f"덱 {normal_card_count(decks.get(hero.unit_id, []))}/{MAX_DECK_SIZE}", 11, GOLD)
 
         if 0 <= cursor < len(party):
             hero = party[cursor]
             deck_cards = decks.get(hero.unit_id, [])
-            self.text(1070, 678, f"{hero.name.split(' · ', 1)[0]} · {len(deck_cards)}/{MAX_DECK_SIZE}",
+            self.text(1070, 678, f"{hero.name.split(' · ', 1)[0]} · {normal_card_count(deck_cards)}/{MAX_DECK_SIZE}",
                       13, hero.accent, centered=True)
             card_width = 116
             card_height = round(card_width * 188 / 140)
-            for index, deck_card in enumerate(deck_cards[:MAX_DECK_SIZE]):
+            for index, deck_card in enumerate(card for card in deck_cards if not card.ultimate_owner_id):
                 row, column = divmod(index, 3)
                 card_x = 880 + column * 132
                 card_y = 508 - row * 158
@@ -703,6 +705,7 @@ class CampaignScreen(BattleScreen):
         self.image(self.card_frames["enemy"], center_x, center_y, card_width, card_height)
 
         self.card_replace_rects.clear()
+        self.card_replace_indices.clear()
         card_width = 164
         card_height = round(card_width * 188 / 140)
         card_gap_x = 18
@@ -710,13 +713,16 @@ class CampaignScreen(BattleScreen):
         grid_width = card_width * 3 + card_gap_x * 2
         first_x = 350 + (1050 - grid_width) // 2
         first_y = 125
-        for index, card in enumerate(deck_cards):
-            row, column = divmod(index, 3)
+        for display_index, (deck_index, card) in enumerate(
+            (index, card) for index, card in enumerate(deck_cards) if not card.ultimate_owner_id
+        ):
+            row, column = divmod(display_index, 3)
             x = first_x + column * (card_width + card_gap_x)
             y = first_y + (2 - row) * (card_height + card_gap_y)
             rect = (x, y, x + card_width, y + card_height)
             self.card_replace_rects.append(rect)
-            if index == cursor:
+            self.card_replace_indices.append(deck_index)
+            if deck_index == cursor:
                 self._draw_card_rect(x + card_width / 2, y + card_height / 2, card_width + 8, card_height + 8, GOLD, filled=False)
             self._draw_skill_card_face(hero, card, x + card_width / 2, y + card_height / 2, card_width / CARD_W)
 
@@ -728,7 +734,7 @@ class CampaignScreen(BattleScreen):
     def card_replace_at(self, x: int, y: int) -> int | None:
         for index, rect in enumerate(self.card_replace_rects):
             if self._inside(x, y, rect):
-                return index
+                return self.card_replace_indices[index]
         return None
 
     def card_replace_cancel_clicked(self, x: int, y: int) -> bool:

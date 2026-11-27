@@ -124,6 +124,14 @@ class PlayerCharacter(Combatant):
             drawn += 1
         return drawn
 
+    def draw_opening_hand(self) -> None:
+        """Ultimates remain in the deck but cannot occupy the first three cards."""
+        ultimates = [card for card in self.deck if card.ultimate_owner_id]
+        self.deck = [card for card in self.deck if not card.ultimate_owner_id]
+        self.draw(3)
+        self.deck.extend(ultimates)
+        random.shuffle(self.deck)
+
     def make_discard(self, card: SkillCard) -> None:
         self.discard.append(card)
 
@@ -174,7 +182,7 @@ def create_party(
             ),
         )
         random.shuffle(character.deck)
-        character.draw(3)
+        character.draw_opening_hand()
         party.append(character)
     return party
 

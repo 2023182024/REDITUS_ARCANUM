@@ -11,7 +11,11 @@ import pico2d as p2d
 from battle import Battle
 from campaign import FloorOne, FloorThree, FloorTwo
 from campaign_economy import SKIP_CARD_REWARD_COINS, STARTING_COINS, ShopOffer, victory_coins
-from cards import COMMON_CARD_IDS, MAX_DECK_SIZE, SkillCard, common_card, enemy_skills, player_reward_card, starter_deck
+from cards import (
+    COMMON_CARD_IDS, MAX_DECK_SIZE, SkillCard,
+    available_ultimate_cards, common_card, enemy_skills, normal_card_count, should_offer_ultimate,
+    player_reward_card, starter_deck,
+)
 from campaign_ui import MAP_UNROLL_SECONDS, CampaignScreen, MapPan
 from loading_screen import LoadingScreen
 from relics import MAX_RELICS, RELICS
@@ -227,6 +231,11 @@ def main() -> None:
             ):
                 return
             reward_card = pending_reward_card
+            if reward_card.ultimate_owner_id:
+                if character_id != reward_card.ultimate_owner_id:
+                    return
+                if any(card.ultimate_owner_id for card in campaign_decks.get(character_id, [])):
+                    return
             if character_id not in campaign_decks:
                 campaign_decks[character_id] = starter_deck(character_id)
             deck = campaign_decks[character_id]
@@ -234,13 +243,13 @@ def main() -> None:
                 (member for member in campaign_roster if member.unit_id == character_id),
                 None,
             )
-            if len(deck) >= MAX_DECK_SIZE and replace_index is None:
+            if not reward_card.ultimate_owner_id and normal_card_count(deck) >= MAX_DECK_SIZE and replace_index is None:
                 pending_reward_target_id = character_id
                 card_replace_cursor = -1
                 mode = "card_replace"
                 return
             if replace_index is not None:
-                if not 0 <= replace_index < len(deck):
+                if not 0 <= replace_index < len(deck) or deck[replace_index].ultimate_owner_id:
                     return
                 removed_card = deck.pop(replace_index)
                 if hero:
@@ -259,6 +268,7 @@ def main() -> None:
             else:
                 mode = "map"
                 source_label = (
+                    "궁극 카드" if reward_card.ultimate_owner_id else
                     f"{pending_reward_source}의 스킬" if reward_card.source_enemy_id else "공용 스킬"
                 )
                 map_notice = f"{hero.name if hero else character_id}의 덱에 {reward_card.name} 추가 · {source_label}"
@@ -297,7 +307,14 @@ def main() -> None:
                 return
             active_node_id = node_id
             starred = floor_map.nodes[node_id].starred
-            reward_kind = "card" if starred else random.choices(
+            ultimate_candidates = available_ultimate_cards(
+                [hero.unit_id for hero in campaign_roster], campaign_decks,
+            )
+            ultimate_reward = should_offer_ultimate(
+                starred=starred, floor_number=floor_map.floor_number,
+                available_count=len(ultimate_candidates), random_value=random.random,
+            )
+            reward_kind = "ultimate" if ultimate_reward else "card" if starred else random.choices(
                 ("card", "relic", "character"), weights=(75, 15, 10), k=1
             )[0]
             last_coin_reward = 0
@@ -328,18 +345,24 @@ def main() -> None:
                 campaign_roster.append(recruit)
                 finish_map_reward(f"동료 영입 · {recruit.name}")
                 return
-            enemy_reward_options = [
-                (source_name, skill)
-                for source_name, enemy_id in floor_map.reward_sources
-                if not starred or enemy_id in ("twin_guard", "barrel_jester", "oracle_clock")
-                for skill in enemy_skills(enemy_id)
-                if skill.rewardable
-            ]
-            random.shuffle(enemy_reward_options)
-            reward_options = enemy_reward_options[:3 if starred else 2]
-            if not starred:
-                reward_options.append(("공용 스킬", common_card(random.choice(COMMON_CARD_IDS))))
-                random.shuffle(reward_options)
+            if reward_kind == "ultimate":
+                reward_options = [
+                    (CHARACTER_DATA[card.ultimate_owner_id]["name"].split(" · ", 1)[0], card)
+                    for card in random.sample(ultimate_candidates, min(3, len(ultimate_candidates)))
+                ]
+            else:
+                enemy_reward_options = [
+                    (source_name, skill)
+                    for source_name, enemy_id in floor_map.reward_sources
+                    if not starred or enemy_id in ("twin_guard", "barrel_jester", "oracle_clock")
+                    for skill in enemy_skills(enemy_id)
+                    if skill.rewardable
+                ]
+                random.shuffle(enemy_reward_options)
+                reward_options = enemy_reward_options[:3 if starred else 2]
+                if not starred:
+                    reward_options.append(("공용 스킬", common_card(random.choice(COMMON_CARD_IDS))))
+                    random.shuffle(reward_options)
             reward_character_id = selected_character_id
             reward_cursor = -1
             reward_stage = "card"
@@ -618,8 +641,11 @@ def main() -> None:
                                 source_name, enemy_skill = reward_options[choice_index]
                                 pending_reward_card = player_reward_card(enemy_skill)
                                 pending_reward_source = source_name
-                                reward_stage = "character"
-                                reward_character_cursor = -1
+                                if pending_reward_card.ultimate_owner_id:
+                                    claim_reward(pending_reward_card.ultimate_owner_id)
+                                else:
+                                    reward_stage = "character"
+                                    reward_character_cursor = -1
                         elif screen.reward_character_back_clicked(x, y):
                             back_from_reward_selection()
                         else:
@@ -938,7 +964,9 @@ def main() -> None:
             elif mode == "reward" and reward_character_id:
                 if reward_stage == "card":
                     title = "전투 승리 · 스킬 보상" if battle else "스테이지 보상"
-                    if not battle and floor_map and floor_map.nodes[active_node_id].starred:
+                    if reward_options and reward_options[0][1].ultimate_owner_id:
+                        title = "보상 ☆ · 궁극 카드" if floor_map.nodes[active_node_id].starred else "희귀 보상 · 궁극 카드"
+                    elif not battle and floor_map and floor_map.nodes[active_node_id].starred:
                         title = "보상 ☆ · 정예 스킬"
                     screen.draw_reward_choice(
                         reward_character_id,

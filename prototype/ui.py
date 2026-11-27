@@ -153,24 +153,28 @@ CARD_ILLUSTRATION_FILES = {
         "연속 베기": "A/double_slash.png",
         "제압": "A/suppression.png",
         "빈틈 찌르기": "A/opening_stab.png",
+        "용사의 검": "A/ultimate_hero_sword_v2.png",
     },
     "B": {
         "급소 찌르기": "B/weak_point.png",
         "회전 베기": "B/spinning_slash.png",
         "집중": "B/focus.png",
         "삼연 암습": "B/triple_ambush.png",
+        "암살자의 발걸음": "B/ultimate_assassin_step.png",
     },
     "C": {
         "광휘": "C/radiance.png",
         "치유의 파동": "C/healing_wave.png",
         "수호의 타종": "C/guardian_bell.png",
         "순환의 노래": "C/cycle_song.png",
+        "성녀의 기도": "C/ultimate_saint_prayer.png",
     },
     "D": {
         "흐름 베기": "D/flowing_slash.png",
         "쌍섬": "D/twin_flash.png",
         "강습": "D/assault.png",
         "카르마": "D/karma.png",
+        "몰아칠 준비": "D/ultimate_onslaught_ready_v2.png",
     },
 }
 COMMON_CARD_ILLUSTRATION_FILES = {
@@ -669,6 +673,8 @@ class BattleScreen:
 
     @staticmethod
     def _card_power_label(card: SkillCard) -> str:
+        if card.ultimate_owner_id:
+            return "궁극 · 즉시 발동"
         count = f"{card.hit_count}회" if card.hit_count > 1 else "홀드" if card.hold_to_judge else "1회"
         return f"×{card.power:.2f} · {count} · {card.short_effect()}"
 
@@ -680,6 +686,10 @@ class BattleScreen:
             "함성": ["무작위 다른 적", "추가 피해 30%"],
             "응급 처치": ["최저 체력 아군", "피해 50% 회복"],
             "자신감": ["다음 차례 취약 +25%", "공격 피해 +30%"],
+            "용사의 검": ["다음 턴까지 판정", "항상 PERFECT"],
+            "암살자의 발걸음": ["다음 턴까지", "GOOD도 회피"],
+            "성녀의 기도": ["쓰러진 아군 1명", "체력 50% 부활"],
+            "몰아칠 준비": ["다음 공격 시작 시", "PERFECT 중첩 +5"],
         }
         if card.name in common_lines and not card.source_enemy_id:
             return common_lines[card.name]

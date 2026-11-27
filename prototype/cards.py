@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from collections.abc import Callable
 
 
 PLAYER_CARD_DAMAGE_SCALE = 0.5
 MAX_DECK_SIZE = 9
+ULTIMATE_REWARD_CHANCE = 0.01
 
 
 @dataclass
@@ -27,8 +29,11 @@ class SkillCard:
     splash_ratio: float = 0.0
     source_enemy_id: str | None = None
     rewardable: bool = True
+    ultimate_owner_id: str | None = None
 
     def short_effect(self) -> str:
+        if self.ultimate_owner_id:
+            return "궁극 · 즉시 발동"
         if self.splash_ratio:
             return f"분산 {int(self.splash_ratio * 100)}%"
         if self.status_key:
@@ -140,6 +145,46 @@ def common_card(card_id: str) -> SkillCard:
         "halsuida": SkillCard("자신감", "다음 차례에 자신에게 취약 25% · 가하는 피해 30% 증가", 0.6, effect_key="confidence"),
     }
     return templates[card_id]
+
+
+ULTIMATE_CARD_DATA = {
+    "A": ("용사의 검", "다음 턴까지 모든 판정이 PERFECT", "ultimate_perfect"),
+    "B": ("암살자의 발걸음", "다음 턴까지 방어 GOOD도 회피", "ultimate_evasion"),
+    "C": ("성녀의 기도", "쓰러진 아군 1명을 체력 50%로 부활", "ultimate_revival"),
+    "D": ("몰아칠 준비", "다음 공격 시작 시 PERFECT 중첩 5회 획득", "ultimate_onslaught"),
+}
+
+
+def ultimate_card(character_id: str) -> SkillCard:
+    name, description, effect_key = ULTIMATE_CARD_DATA[character_id]
+    return SkillCard(name, description, power=0, effect_key=effect_key, ultimate_owner_id=character_id)
+
+
+def normal_card_count(deck: list[SkillCard]) -> int:
+    return sum(card.ultimate_owner_id is None for card in deck)
+
+
+def available_ultimate_cards(
+    party_ids: list[str], decks: dict[str, list[SkillCard]],
+) -> list[SkillCard]:
+    """Only current party members without their one ultimate remain eligible."""
+    return [
+        ultimate_card(character_id)
+        for character_id in party_ids
+        if character_id in ULTIMATE_CARD_DATA
+        and not any(card.ultimate_owner_id for card in decks.get(character_id, []))
+    ]
+
+
+def should_offer_ultimate(
+    *, starred: bool, floor_number: int, available_count: int,
+    random_value: Callable[[], float],
+) -> bool:
+    if available_count == 0:
+        return False
+    if starred:
+        return floor_number == 3
+    return random_value() < ULTIMATE_REWARD_CHANCE
 
 
 FLOOR_THREE_SKILLS = {

@@ -88,10 +88,15 @@ class Battle:
             for hero in self.party:
                 hero.deck.extend(hero.hand)
                 hero.deck.extend(hero.discard)
+                for template in self.deck_templates.get(hero.unit_id, []):
+                    if template.ultimate_owner_id and not any(
+                        card.ultimate_owner_id == template.ultimate_owner_id for card in hero.deck
+                    ):
+                        hero.deck.append(replace(template))
                 random.shuffle(hero.deck)
                 hero.hand.clear()
                 hero.discard.clear()
-                hero.draw(3)
+                hero.draw_opening_hand()
                 hero.alive = hero.hp > 0
                 hero.clear_battle_effects()
         self.final_boss = FinalBoss() if encounter_id == ENCOUNTER_ID else None
@@ -151,6 +156,10 @@ class Battle:
         self.life_crystal_used_ids: set[str] = set()
         self.time_shard_used_ids: set[str] = set()
         self.next_attack_bonus_pct: dict[str, float] = {}
+        self.used_ultimate_ids: set[str] = set()
+        self.ultimate_perfect_until: dict[str, int] = {}
+        self.ultimate_evasion_until: dict[str, int] = {}
+        self.pending_onslaught_ids: set[str] = set()
         self.pending_confidence_round: dict[str, int] = {}
         self.fresh_taunt_ids: set[str] = set()
         self._note("전투 시작 · 캐릭터별 덱에서 손패 3장을 뽑았습니다.")
@@ -530,6 +539,10 @@ class Battle:
             self._note(f"감시 · {hero.name}의 손패 1장 손실")
         self.selected_card = card
         self.attack_target = target
+        if hero.unit_id in self.pending_onslaught_ids:
+            self.pending_onslaught_ids.remove(hero.unit_id)
+            hero.perfect_stacks += 5
+            self._note(f"{hero.name} · 몰아칠 준비: PERFECT 중첩 5회 획득")
         now = time.monotonic()
         self.timing_start = now
         self.attack_hit_index = 0
@@ -578,6 +591,9 @@ class Battle:
     def select_card(self, hero: PlayerCharacter, card: SkillCard) -> None:
         if self.phase != "player" or hero is not self.active or card not in hero.hand:
             return
+        if card.ultimate_owner_id:
+            self.play_ultimate(hero, card)
+            return
         if card.power == 0 and card.effect_key == "guard_self":
             hero.statuses.consume("swan_watch")
             hero.hand.remove(card)
@@ -587,6 +603,34 @@ class Battle:
             return
         self.selected_card = card
         self._note(f"선택 · {card.name} · 화살표로 적을 골라 SPACE를 누르세요.")
+
+    def play_ultimate(self, hero: PlayerCharacter, card: SkillCard) -> bool:
+        if (
+            self.phase != "player" or self.active is not hero or card not in hero.hand
+            or card.ultimate_owner_id != hero.unit_id or hero.unit_id in self.used_ultimate_ids
+        ):
+            return False
+        fallen = [ally for ally in self.party if not ally.alive]
+        if card.effect_key == "ultimate_revival" and not fallen:
+            self._note("성녀의 기도 · 부활할 아군이 없습니다.")
+            return False
+        hero.hand.remove(card)
+        self.used_ultimate_ids.add(hero.unit_id)
+        if card.effect_key == "ultimate_perfect":
+            self.ultimate_perfect_until[hero.unit_id] = self.round + 1
+        elif card.effect_key == "ultimate_evasion":
+            self.ultimate_evasion_until[hero.unit_id] = self.round + 1
+        elif card.effect_key == "ultimate_revival":
+            ally = fallen[0]
+            ally.hp = max(1, round(ally.max_hp * 0.5))
+            ally.alive = True
+            ally.clear_battle_effects()
+            self._note(f"{ally.name} · 체력 {ally.hp}/{ally.max_hp}로 부활")
+        elif card.effect_key == "ultimate_onslaught":
+            self.pending_onslaught_ids.add(hero.unit_id)
+        self._note(f"{hero.name} · {card.name} 즉시 발동 · 행동 유지")
+        self._use_cycle_compass(hero)
+        return True
 
     def _use_cycle_compass(self, hero: PlayerCharacter) -> None:
         if not hero.hand and self._has_relic("cycle_compass") and not self.empty_hand_relic_used:
@@ -653,14 +697,17 @@ class Battle:
             quality = "GOOD"
         else:
             quality = "MISS"
-        self._resolve_timing(quality)
-        return quality
+        return self._resolve_timing(quality)
 
-    def _resolve_timing(self, quality: str) -> None:
+    def _resolve_timing(self, quality: str) -> str:
+        judged_hero = self.active if self.phase in ("attack_timing", "hold_timing") else self.incoming_target
+        if judged_hero and self.round <= self.ultimate_perfect_until.get(judged_hero.unit_id, 0):
+            quality = "PERFECT"
         if self.phase in ("attack_timing", "hold_timing"):
             self._resolve_player_attack(quality)
         elif self.phase == "defense_timing":
             self._resolve_enemy_attack(quality)
+        return quality
 
     def _card_multiplier(self, source: Combatant, card: SkillCard) -> float:
         key = card.effect_key
@@ -892,7 +939,10 @@ class Battle:
     def _defend_against(self, target: Combatant, raw_damage: float, skill: SkillCard, quality: str) -> int:
         if quality == "PERFECT" and skill.effect_key == "swan_veils":
             return self._receive_hit(target, 1, fixed=True)
-        if quality == "PERFECT" and target.unit_id == "B":
+        if target.unit_id == "B" and (
+            quality == "PERFECT"
+            or quality == "GOOD" and self.round <= self.ultimate_evasion_until.get("B", 0)
+        ):
             return 0
         if quality == "PERFECT" and skill.effect_key == "swan_execute":
             raw_damage *= 0.34
@@ -907,8 +957,13 @@ class Battle:
         boss = self.final_boss
         key = skill.effect_key
         self.defense_effect = None
+        neira_evasion = (
+            target.unit_id == "B"
+            and (quality == "PERFECT" or quality == "GOOD" and self.round <= self.ultimate_evasion_until.get("B", 0))
+            and key != "swan_veils"
+        )
         if quality in ("GOOD", "PERFECT"):
-            effect_key = "avoid" if quality == "PERFECT" and target.unit_id == "B" and key != "swan_veils" else "guard"
+            effect_key = "avoid" if neira_evasion else "guard"
             self.defense_effect = DefenseEffectState(target.unit_id, effect_key, time.monotonic())
         attack = source.attack * self.attack_weak_scale
         if self.attack_hit_index == 0:
@@ -935,7 +990,7 @@ class Battle:
             target.statuses.apply(skill.status_key, skill.status_turns, skill.status_amount)
             self._note(f"{target.name} · {skill.short_effect()} 상태가 적용되었습니다.")
         # A perfect enemy defense is a miss for effects on existing enemy cards.
-        attack_quality = {"MISS": "PERFECT", "GOOD": "GOOD", "PERFECT": "MISS"}[quality]
+        attack_quality = "MISS" if neira_evasion else {"MISS": "PERFECT", "GOOD": "GOOD", "PERFECT": "MISS"}[quality]
         self.attack_hit_qualities.append(attack_quality)
         self._apply_card_effect(source, target, skill, attack_quality, min(damage, previous_hp))
         if skill.name.startswith("밑장 빼기 · "):
