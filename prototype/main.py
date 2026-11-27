@@ -10,7 +10,7 @@ import pico2d as p2d
 
 from battle import Battle
 from campaign import FloorOne, FloorThree, FloorTwo
-from campaign_economy import STARTING_COINS, ShopOffer, victory_coins
+from campaign_economy import SKIP_CARD_REWARD_COINS, STARTING_COINS, ShopOffer, victory_coins
 from cards import MAX_DECK_SIZE, SkillCard, enemy_skills, player_reward_card, starter_deck
 from campaign_ui import CampaignScreen, MapPan
 from relics import MAX_RELICS, RELICS
@@ -121,30 +121,38 @@ def main() -> None:
             enter_map_node("boss3")
             return True
 
-        def has_reward_recipient_with_room() -> bool:
-            return any(
-                len(campaign_decks.get(hero.unit_id, hero.deck)) < MAX_DECK_SIZE
-                for hero in campaign_roster
-            )
+        def back_from_reward_selection() -> None:
+            nonlocal mode, reward_stage, reward_cursor, reward_character_cursor, card_replace_cursor
+            nonlocal pending_reward_card, pending_reward_source, pending_reward_target_id
+            reward_character_cursor = -1
+            pending_reward_target_id = None
+            card_replace_cursor = -1
+            if mode == "card_replace":
+                mode = "reward"
+            else:
+                reward_stage = "card"
+                reward_cursor = -1
+                pending_reward_card = None
+                pending_reward_source = None
 
-        def abandon_card_reward() -> None:
-            nonlocal battle, active_node_id, mode, map_notice, map_notice_until
+        def skip_battle_card_reward() -> None:
+            nonlocal coins, battle, active_node_id, mode, map_notice, map_notice_until
             nonlocal return_to_map_at, reward_options, reward_character_id, reward_cursor
             nonlocal reward_stage, reward_character_cursor, pending_reward_card
             nonlocal pending_reward_source, pending_reward_target_id, pending_reward_relic_id
             nonlocal card_replace_cursor
-            if floor_map is None or active_node_id is None:
+            if (
+                battle is None or battle.phase != "victory"
+                or floor_map is None or active_node_id is None
+                or not floor_map.complete_node(active_node_id)
+            ):
                 return
-            completed_node = active_node_id
-            floor_map.complete_node(completed_node)
-            completed_kind = floor_map.nodes[completed_node].kind
-            if completed_kind == "boss":
+            coins += SKIP_CARD_REWARD_COINS
+            if floor_map.nodes[active_node_id].kind == "boss":
                 mode = "complete"
             else:
                 mode = "map"
-                map_notice = "카드 교환을 포기했습니다."
-                if completed_kind != "reward" and last_coin_reward:
-                    map_notice += f" · 코인 {last_coin_reward}개 획득"
+                map_notice = f"카드 보상 포기 · 추가 코인 {SKIP_CARD_REWARD_COINS}개 획득"
                 map_notice_until = time.monotonic() + 4.0
             battle = None
             active_node_id = None
@@ -399,7 +407,8 @@ def main() -> None:
                 elif event.type == p2d.SDL_KEYDOWN:
                     if event.key == p2d.SDLK_ESCAPE:
                         if mode == "reward":
-                            pass
+                            if reward_stage == "character":
+                                back_from_reward_selection()
                         elif mode == "battle" and battle:
                             screen.handle_key(battle, event.key)
                         elif mode == "shop":
@@ -408,11 +417,7 @@ def main() -> None:
                             revive_offer_index = None
                             mode = "shop"
                         elif mode == "card_replace":
-                            if has_reward_recipient_with_room():
-                                pending_reward_target_id = None
-                                mode = "reward"
-                            else:
-                                abandon_card_reward()
+                            back_from_reward_selection()
                         elif mode == "relic_replace":
                             pending_relic_offer = None
                             mode = "shop"
@@ -557,16 +562,21 @@ def main() -> None:
                             selected_character_id = None
                     elif mode == "battle" and battle:
                         screen.handle_mouse_click(battle, x, y)
-                    elif mode == "reward" and reward_options:
+                    elif mode == "reward":
                         if reward_stage == "card":
+                            if battle is not None and screen.reward_skip_clicked(x, y):
+                                skip_battle_card_reward()
+                                continue
                             choice_index = screen.reward_choice_at(x, y)
-                            if choice_index is not None:
+                            if choice_index is not None and choice_index < len(reward_options):
                                 reward_cursor = choice_index
                                 source_name, enemy_skill = reward_options[choice_index]
                                 pending_reward_card = player_reward_card(enemy_skill)
                                 pending_reward_source = source_name
                                 reward_stage = "character"
                                 reward_character_cursor = -1
+                        elif screen.reward_character_back_clicked(x, y):
+                            back_from_reward_selection()
                         else:
                             character_index = screen.reward_character_at(x, y)
                             if character_index is not None and character_index < len(campaign_roster):
@@ -574,11 +584,7 @@ def main() -> None:
                                 claim_reward(campaign_roster[character_index].unit_id)
                     elif mode == "card_replace" and pending_reward_target_id:
                         if screen.card_replace_cancel_clicked(x, y):
-                            if has_reward_recipient_with_room():
-                                pending_reward_target_id = None
-                                mode = "reward"
-                            else:
-                                abandon_card_reward()
+                            back_from_reward_selection()
                         else:
                             replace_index = screen.card_replace_at(x, y)
                             if replace_index is not None:
@@ -807,6 +813,7 @@ def main() -> None:
                         coins,
                         floor_map.floor_number if floor_map else 1,
                         title=title,
+                        allow_skip=battle is not None,
                     )
                 elif pending_reward_card and pending_reward_source:
                     screen.draw_reward_character_choice(
@@ -830,7 +837,6 @@ def main() -> None:
                         campaign_decks.get(pending_reward_target_id, []),
                         card_replace_cursor,
                         floor_map.floor_number if floor_map else 1,
-                        has_reward_recipient_with_room(),
                     )
             elif mode == "complete":
                 screen.draw_floor_complete(coins, floor_map.floor_number if floor_map else 1)

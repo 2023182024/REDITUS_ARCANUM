@@ -12,6 +12,7 @@ from units import CHARACTER_DATA, PlayerCharacter
 
 STARTING_COINS = 25
 COIN_REWARDS = {"battle": 30, "elite": 55, "boss": 75}
+SKIP_CARD_REWARD_COINS = 20
 RELIC_PRICE = 70
 PARTY_HEAL_PRICE = 45
 REVIVE_PRICE = 60

@@ -8,7 +8,7 @@ from random import Random
 from time import monotonic
 
 from campaign import FloorOne, FloorTwo, MapNode
-from campaign_economy import ShopOffer, revive_hp, shop_heal_amount
+from campaign_economy import SKIP_CARD_REWARD_COINS, ShopOffer, revive_hp, shop_heal_amount
 from cards import MAX_DECK_SIZE, PLAYER_CARD_DAMAGE_SCALE, SkillCard, starter_deck
 from noticeboard import Noticeboard
 from relics import MAX_RELICS, RELIC_BY_ID
@@ -76,6 +76,8 @@ class CampaignScreen(BattleScreen):
         self.deck_preview_character_id: str | None = None
         self.deck_preview_close_rect = (1315, 738, 1380, 784)
         self.reward_choice_rects: list[tuple[int, int, int, int]] = []
+        self.reward_skip_rect = (1024, 167, 1290, 225)
+        self.reward_character_back_rect = (150, 152, 360, 201)
         self.reward_character_rects: list[tuple[int, int, int, int]] = []
         self.card_replace_rects: list[tuple[int, int, int, int]] = []
         self.card_replace_cancel_rect = (74, 115, 310, 170)
@@ -439,6 +441,7 @@ class CampaignScreen(BattleScreen):
         floor_number: int = 1,
         *,
         title: str = "전투 승리 · 스킬 보상",
+        allow_skip: bool = False,
     ) -> None:
         self._clear_page()
         background = self.battle_background_for_floor(floor_number)
@@ -449,6 +452,11 @@ class CampaignScreen(BattleScreen):
         self.text(1180, 777, f"코인 {coins}", 16, GOLD, centered=True)
         self.text(720, 738, "추가할 적 스킬을 선택하세요", 16, TEXT, centered=True)
         self.reward_choice_rects.clear()
+        if allow_skip:
+            left, bottom, right, top = self.reward_skip_rect
+            self.panel(left, bottom, right - left, top - bottom, PANEL_LIGHT, GOLD)
+            self.text((left + right) / 2, (bottom + top) / 2,
+                      f"보상 포기 · +{SKIP_CARD_REWARD_COINS} 코인", 16, GOLD, centered=True)
         if not reward_options:
             self.text(720, 475, "선택할 스킬이 없습니다.", 18, MUTED, centered=True)
             p2d.update_canvas()
@@ -484,6 +492,9 @@ class CampaignScreen(BattleScreen):
             self.image(self.card_frames[character_id], center_x, center_y, card_width, card_height)
         self.text(720, 205, "카드에 커서를 올려 강조 표시 · 클릭하여 선택", 14, MUTED, centered=True)
         p2d.update_canvas()
+
+    def reward_skip_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.reward_skip_rect)
 
     def reward_choice_at(self, x: int, y: int) -> int | None:
         for index, rect in enumerate(self.reward_choice_rects):
@@ -585,8 +596,14 @@ class CampaignScreen(BattleScreen):
             self.text(rect[0] + 145, rect[1] + 58, f"덱 {deck_count}/{MAX_DECK_SIZE}", 11, GOLD)
             self.text(rect[0] + 145, rect[1] + 36, "이 캐릭터의 덱에 추가", 11, GOLD if hovered else MUTED)
 
+        left, bottom, right, top = self.reward_character_back_rect
+        self.panel(left, bottom, right - left, top - bottom, PANEL_LIGHT, LINE)
+        self.text((left + right) / 2, (bottom + top) / 2, "보상 다시 고르기", 15, TEXT, centered=True)
         self.text(720, 176, "캐릭터에 커서를 올려 강조 표시 · 클릭하여 덱에 추가", 14, MUTED, centered=True)
         p2d.update_canvas()
+
+    def reward_character_back_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.reward_character_back_rect)
 
     def reward_character_at(self, x: int, y: int) -> int | None:
         for index, rect in enumerate(self.reward_character_rects):
@@ -602,7 +619,6 @@ class CampaignScreen(BattleScreen):
         deck_cards: list[SkillCard],
         cursor: int,
         floor_number: int = 1,
-        can_return_to_recipients: bool = True,
     ) -> None:
         self._clear_page()
         background = self.battle_background_for_floor(floor_number)
@@ -649,12 +665,8 @@ class CampaignScreen(BattleScreen):
             self._draw_skill_card_face(hero, card, x + card_width / 2, y + card_height / 2, card_width / CARD_W)
 
         self.panel(*self.card_replace_cancel_rect[:2], self.card_replace_cancel_rect[2] - self.card_replace_cancel_rect[0], self.card_replace_cancel_rect[3] - self.card_replace_cancel_rect[1], PANEL_LIGHT, LINE)
-        cancel_label = "뒤로가기" if can_return_to_recipients else "교환 포기"
-        self.text((self.card_replace_cancel_rect[0] + self.card_replace_cancel_rect[2]) / 2, 135, cancel_label, 15, MUTED, centered=True)
-        instruction = "교체할 기존 카드를 클릭하세요"
-        if not can_return_to_recipients:
-            instruction += " · 또는 교환 포기"
-        self.text(875, 112, instruction, 13, MUTED, centered=True)
+        self.text((self.card_replace_cancel_rect[0] + self.card_replace_cancel_rect[2]) / 2, 135, "뒤로가기", 15, TEXT, centered=True)
+        self.text(875, 112, "교체할 기존 카드를 클릭하세요", 13, MUTED, centered=True)
         p2d.update_canvas()
 
     def card_replace_at(self, x: int, y: int) -> int | None:
