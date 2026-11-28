@@ -36,6 +36,12 @@ CARD_POSITIONS = tuple(
     for x, y in ((410, 516), (625, 516), (410, 263), (625, 263), (410, 10))
 )
 REST_RECT = (625 + HAND_OFFSET_X, 10, 625 + HAND_OFFSET_X + CARD_W, 10 + CARD_H)
+FINAL_BOSS_CARD_SHIFT_X = -80
+FINAL_BOSS_CARD_POSITIONS = tuple((x + FINAL_BOSS_CARD_SHIFT_X, y) for x, y in CARD_POSITIONS)
+FINAL_BOSS_REST_RECT = (
+    REST_RECT[0] + FINAL_BOSS_CARD_SHIFT_X, REST_RECT[1],
+    REST_RECT[2] + FINAL_BOSS_CARD_SHIFT_X, REST_RECT[3],
+)
 ENEMY_POSITIONS = ((1270, 585), (1270, 335))
 FLOOR_THREE_PAIR_POSITIONS = ((1290, 628), (1134, 335))
 TWIN_GUARD_POSITIONS = ((1290, 655), (1126, 365))
@@ -64,8 +70,11 @@ FINAL_BOSS_SUPPORT_ART_ROWS = {
 }
 FINAL_BOSS_TARGET = (1236, 322)
 FINAL_BOSS_HUD = (1220, 188)
+FINAL_BOSS_HUD_WIDTH = 310
+FINAL_BOSS_PHASE1_HUD = (1200, 188)
+FINAL_BOSS_PHASE1_HUD_WIDTH = 440
 FINAL_BOSS_PARTY_COLUMN_X = 210
-FINAL_BOSS_PARTY_FOCUS = (318, 503)
+FINAL_BOSS_PARTY_FOCUS = (343, 503)
 FINAL_BOSS_PARTY_FOCUS_SCALE = 1.43
 BOSS_VICTORY_CONFIRM = (636, 480, 804, 528)
 BOSS_CINEMATIC_PHASES = {"boss_collapse", "boss_false_victory", "boss_revival", "boss_roar"}
@@ -73,7 +82,6 @@ PARTY_POSITIONS = ((230, 690), (230, 510), (230, 330), (230, 150))
 TURN_FOCUS_CENTER = (410, DESIGN_HEIGHT // 2)
 TURN_FOCUS_SCALE = 2.0
 TURN_FOCUS_ANIMATION_DURATION = 0.38
-CANCEL_TARGET_RECT = REST_RECT
 CARD_ANIMATION_DURATION = 0.38
 CARD_ANIMATION_STAGGER = 0.06
 CARD_HAND_COLLAPSE_DURATION = 0.30
@@ -83,6 +91,7 @@ CARD_HOVER_LIFT = 17
 CARD_BACKGROUND_INSET = 10
 CARD_FOCUS_PADDING = 4
 CARD_TARGET_CENTER = (720, 480)
+FINAL_BOSS_CARD_TARGET_CENTER = (CARD_TARGET_CENTER[0] + FINAL_BOSS_CARD_SHIFT_X, CARD_TARGET_CENTER[1])
 CARD_TARGET_SCALE = 1.08
 ATTACK_SPRITE_DURATION = 0.72
 ATTACK_SPRITE_VISIBLE_HEIGHT_RATIO = 0.89
@@ -599,11 +608,23 @@ class BattleScreen:
         scale = motion.start_scale + (motion.end_scale - motion.start_scale) * eased
         return center_x, center_y, scale, progress
 
+    @staticmethod
+    def _hand_positions(battle: Battle) -> tuple[tuple[int, int], ...]:
+        return FINAL_BOSS_CARD_POSITIONS if battle.final_boss else CARD_POSITIONS
+
+    @staticmethod
+    def _rest_rect(battle: Battle) -> tuple[int, int, int, int]:
+        return FINAL_BOSS_REST_RECT if battle.final_boss else REST_RECT
+
+    @staticmethod
+    def _selected_card_center(battle: Battle) -> tuple[int, int]:
+        return FINAL_BOSS_CARD_TARGET_CENTER if battle.final_boss else CARD_TARGET_CENTER
+
     def _make_returning_motion(
-        self, motion: CardMotion, now: float
+        self, battle: Battle, motion: CardMotion, now: float
     ) -> CardMotion:
         center_x, center_y, scale, _ = self._card_motion_value(motion, now)
-        slot_x, slot_y = CARD_POSITIONS[motion.slot_index]
+        slot_x, slot_y = self._hand_positions(battle)[motion.slot_index]
         return CardMotion(
             hero_id=motion.hero_id,
             card=motion.card,
@@ -638,7 +659,7 @@ class BattleScreen:
         if self.selected_card_key and self.selected_card_motion:
             old_key = self.selected_card_key
             self.returning_card_motions[old_key] = self._make_returning_motion(
-                self.selected_card_motion, now
+                battle, self.selected_card_motion, now
             )
 
         self.selected_card_key = selected_key
@@ -647,7 +668,7 @@ class BattleScreen:
             return
 
         slot_index = hero.hand.index(card)
-        slot_x, slot_y = CARD_POSITIONS[slot_index]
+        slot_x, slot_y = self._hand_positions(battle)[slot_index]
         returning_motion = self.returning_card_motions.pop(selected_key, None)
         if returning_motion:
             start_x, start_y, start_scale, _ = self._card_motion_value(returning_motion, now)
@@ -657,7 +678,7 @@ class BattleScreen:
             start_x = slot_x + CARD_W / 2
             start_y = slot_y + CARD_H / 2 + CARD_HOVER_LIFT * hover_eased
             start_scale = 1.0 + CARD_HOVER_SCALE * hover_eased
-        target_x, target_y = CARD_TARGET_CENTER
+        target_x, target_y = self._selected_card_center(battle)
         self.selected_card_motion = CardMotion(
             hero_id=hero.unit_id,
             card=card,
@@ -1000,7 +1021,7 @@ class BattleScreen:
         if motion and motion.card is card and motion.hero_id == hero.unit_id:
             center_x, center_y, visual_scale, _ = self._card_motion_value(motion, now)
         else:
-            center_x, center_y = CARD_TARGET_CENTER
+            center_x, center_y = self._selected_card_center(battle)
             visual_scale = CARD_TARGET_SCALE
         self._draw_skill_card_face(hero, card, center_x, center_y, visual_scale)
 
@@ -1194,8 +1215,8 @@ class BattleScreen:
             self.circle(marker_x, marker_y, 40, (72, 68, 81), filled=True)
             self.text(marker_x, marker_y, "DOWN", 14, MUTED, centered=True)
         if main:
-            x, foot_y = FINAL_BOSS_HUD
-            self.panel(x - 155, 9, 310, foot_y - 9, INK, GOLD if target else LINE)
+            x, foot_y, hud_width = self._final_boss_hud_geometry(battle)
+            self.panel(x - hud_width // 2, 9, hud_width, foot_y - 9, INK, GOLD if target else LINE)
         elif boss:
             art_top, art_bottom = FINAL_BOSS_SUPPORT_ART_ROWS[enemy.sprite_id]
             visible_top = foot_y + sprite.height * (1 - art_top / sprite.image.h)
@@ -1687,10 +1708,12 @@ class BattleScreen:
             return
         hero = battle.active
         selecting_target = battle.selected_card is not None
+        hand_positions = self._hand_positions(battle)
+        rest = self._rest_rect(battle)
         action_indices = list(range(min(len(hero.hand), 5))) + [5]
         if self.action_cursor not in action_indices:
             self.action_cursor = action_indices[0]
-        hand_center_x = (CARD_POSITIONS[0][0] + REST_RECT[2]) / 2
+        hand_center_x = (hand_positions[0][0] + rest[2]) / 2
         prompt = "공격할 적을 선택하세요" if selecting_target else "사용할 스킬을 선택하세요"
         if selecting_target and hero.statuses.has("blind"):
             target = self._focused_enemy(battle)
@@ -1720,7 +1743,7 @@ class BattleScreen:
         collapse_progress = self.card_hand_collapse_progress
         collapse_eased = collapse_progress * collapse_progress * (3.0 - 2.0 * collapse_progress)
         card_entries = [
-            (index, (card, CARD_POSITIONS[index]))
+            (index, (card, hand_positions[index]))
             for index, card in enumerate(hero.hand[:5])
             if card is not battle.selected_card and (hero.unit_id, id(card)) not in returning_keys
         ]
@@ -1800,7 +1823,6 @@ class BattleScreen:
             frame = self.card_frames[hero.unit_id]
             self.image(frame, center_x, center_y, draw_w, draw_h)
 
-        rest = REST_RECT
         center_x = (rest[0] + rest[2]) / 2
         center_y = (rest[1] + rest[3]) / 2
         if selecting_target:
@@ -1847,7 +1869,8 @@ class BattleScreen:
             if target:
                 self.target_enemy_id = target.unit_id
             return
-        for index, (card, (card_x, card_y)) in enumerate(zip(battle.active.hand[:5], CARD_POSITIONS)):
+        hand_positions = self._hand_positions(battle)
+        for index, (card, (card_x, card_y)) in enumerate(zip(battle.active.hand[:5], hand_positions)):
             if (battle.active.unit_id, id(card)) in self.returning_card_motions:
                 continue
             if self._inside(x, y, self._card_pointer_rect(index, card_x, card_y, include_hover=False)):
@@ -1856,14 +1879,14 @@ class BattleScreen:
                 return
 
         previous_hover = self.hovered_card_index
-        if previous_hover is not None and previous_hover < len(CARD_POSITIONS):
-            card_x, card_y = CARD_POSITIONS[previous_hover]
+        if previous_hover is not None and previous_hover < len(hand_positions):
+            card_x, card_y = hand_positions[previous_hover]
             if self._inside(x, y, self._card_pointer_rect(previous_hover, card_x, card_y, include_hover=True)):
                 self.action_cursor = previous_hover
                 return
 
         self.hovered_card_index = None
-        if self._inside(x, y, REST_RECT):
+        if self._inside(x, y, self._rest_rect(battle)):
             self.action_cursor = 5
 
     def handle_mouse_click(self, battle: Battle, x: int, y: int) -> None:
@@ -1889,7 +1912,7 @@ class BattleScreen:
         hero = battle.active
         if battle.selected_card:
             self.hovered_card_index = None
-            if self._inside(x, y, CANCEL_TARGET_RECT):
+            if self._inside(x, y, self._rest_rect(battle)):
                 battle.cancel_card_selection(hero)
                 return
             target = self._nearest_enemy(battle, x, y)
@@ -1900,7 +1923,7 @@ class BattleScreen:
         if not self._card_animation_complete(battle):
             return
 
-        for index, (card, (card_x, card_y)) in enumerate(zip(hero.hand[:5], CARD_POSITIONS)):
+        for index, (card, (card_x, card_y)) in enumerate(zip(hero.hand[:5], self._hand_positions(battle))):
             if (hero.unit_id, id(card)) in self.returning_card_motions:
                 continue
             card_rect = self._card_pointer_rect(
@@ -1914,7 +1937,7 @@ class BattleScreen:
                 if target:
                     self.target_enemy_id = target.unit_id
                 return
-        if self._inside(x, y, REST_RECT):
+        if self._inside(x, y, self._rest_rect(battle)):
             self.action_cursor = 5
             battle.rest(hero)
             self.action_cursor = 0
@@ -1950,6 +1973,12 @@ class BattleScreen:
             return max(110, sprite.half_width)
         name = self._text_image(enemy.name, TEXT, 18 * sprite.size_multiplier)
         return max(sprite.half_width, round(name.w / (2 * SCALE_X)), 66 * sprite.size_multiplier)
+
+    @staticmethod
+    def _final_boss_hud_geometry(battle: Battle) -> tuple[int, int, int]:
+        if battle.final_boss and battle.final_boss.stage == 1:
+            return *FINAL_BOSS_PHASE1_HUD, FINAL_BOSS_PHASE1_HUD_WIDTH
+        return *FINAL_BOSS_HUD, FINAL_BOSS_HUD_WIDTH
 
     def _enemy_position(self, battle: Battle, enemy: Enemy) -> tuple[int, int]:
         if battle.final_boss:
@@ -2017,10 +2046,13 @@ class BattleScreen:
             sprite_left = enemy_x + (left - sprite.image.w / 2) * horizontal_scale
             sprite_bottom = enemy_y + (sprite.image.h / 2 - bottom) * vertical_scale
             sprite_top = enemy_y + (sprite.image.h / 2 - top) * vertical_scale
-            hud_x, hud_top = FINAL_BOSS_HUD
+            hud_x, hud_top, hud_width = self._final_boss_hud_geometry(battle)
             return (
                 sprite_left <= x <= DESIGN_WIDTH and sprite_bottom <= y <= sprite_top
-                or self._inside(x, y, (hud_x - 155, 9, hud_x + 155, hud_top))
+                or self._inside(x, y, (
+                    hud_x - hud_width // 2, 9,
+                    hud_x + hud_width // 2, hud_top,
+                ))
             )
         foot_y = enemy_y - sprite.foot_offset
         top = max(enemy_y + 85, foot_y + sprite.height)
