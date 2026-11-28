@@ -108,7 +108,7 @@ CORAL = (231, 129, 119)
 BLUE = (116, 172, 226)
 STUN_IMMUNITY_LABEL = "기절 면역"
 
-# Face rectangles in the loaded sprite, measured from its top-left (x, y, width, height).
+# Portrait details in the loaded sprite, measured from its top-left (x, y, width, height).
 ALLY_FACE_CROPS = {
     "A": (72, 2, 70, 52),
     "B": (82, 8, 72, 54),
@@ -137,7 +137,7 @@ ENEMY_FACE_CROPS = {
     "pawn": (186, 5, 163, 171),
     "twin_guard": (88, 4, 95, 104),
     "barrel_jester": (113, 3, 194, 131),
-    "oracle_clock": (94, 4, 129, 120),
+    "oracle_clock": (170, 205, 575, 455),
     "sephirot": (446, 12, 265, 215),
     "qliphoth": (697, 176, 219, 208),
     "left_serpent": (748, 215, 334, 334),
