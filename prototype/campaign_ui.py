@@ -33,6 +33,7 @@ BRASS = (166, 121, 57)
 LEATHER = (62, 35, 32)
 MAP_NODE_HALF_HEIGHT = 58
 BOSS_TEAR_OFFSET = 112
+BOSS_TEAR_OVERLAP = 28
 MAP_UNROLL_SECONDS = 0.85
 # Horizontal bounds used by the floor definitions when placing route nodes.
 MAP_LAYOUT_LEFT, MAP_LAYOUT_RIGHT = 330, 1410
@@ -236,9 +237,11 @@ class CampaignScreen(BattleScreen):
 
     def _draw_boss_region(self, boss_y: int) -> None:
         left, bottom, right, top = self.map_viewport
-        left += 68
-        right -= 68
-        lower_edge = boss_y - BOSS_TEAR_OFFSET
+        # Cover the parchment's full width and overlap its straight top crop,
+        # including the highest points of the 24-pixel jagged edge.
+        left += 10
+        right -= 10
+        lower_edge = boss_y - BOSS_TEAR_OFFSET - BOSS_TEAR_OVERLAP
         if lower_edge - 24 >= top:
             return
         # Keep the torn edge and stars in the same place while the map scrolls.
