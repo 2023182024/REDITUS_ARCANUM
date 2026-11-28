@@ -202,19 +202,10 @@ class CampaignScreen(BattleScreen):
                           self._map_node_x(target), target.y - scroll_y, color)
             for node in floor_map.nodes.values():
                 self._draw_map_node(node, scroll_y)
-            if floor_map.floor_number == 3:
-                # Let the roller enter with the map, without covering the title.
-                rod_top = self.map_viewport[3] + 42
-                rod_clip = p2d.SDL_Rect(
-                    round(self.map_viewport[0] * SCALE_X), HEIGHT - round(rod_top * SCALE_Y),
-                    round((self.map_viewport[2] - self.map_viewport[0]) * SCALE_X),
-                    round((rod_top - self.map_viewport[1]) * SCALE_Y),
-                )
-                p2d.SDL_RenderSetClipRect(renderer, rod_clip)
-                rod_bottom = floor_map.nodes["boss3"].y + MAP_NODE_HALF_HEIGHT - scroll_y - inset
-                self._draw_scroll_top_rod(self.map_scroll_floor3, rod_bottom)
         finally:
             p2d.SDL_RenderSetClipRect(renderer, None)
+        if floor_map.floor_number == 3:
+            self._draw_scroll_top_rod(self.map_scroll_floor3, self.map_viewport[3] - inset)
         self._draw_route_panel(character_id, party, floor_map.floor_number)
         if interactive and self.map_is_open(floor_map):
             self._draw_map_scrollbar(floor_map, scroll_y)
@@ -237,10 +228,9 @@ class CampaignScreen(BattleScreen):
 
     def _draw_boss_region(self, boss_y: int) -> None:
         left, bottom, right, top = self.map_viewport
-        # Cover the parchment's full width and overlap its straight top crop,
-        # including the highest points of the 24-pixel jagged edge.
-        left += 10
-        right -= 10
+        # Overlap the paper's top crop even at the highest jagged points.
+        left += 68
+        right -= 68
         lower_edge = boss_y - BOSS_TEAR_OFFSET - BOSS_TEAR_OVERLAP
         if lower_edge - 24 >= top:
             return
