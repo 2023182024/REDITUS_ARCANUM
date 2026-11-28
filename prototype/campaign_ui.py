@@ -32,6 +32,7 @@ SEPIA = (66, 42, 27)
 BRASS = (166, 121, 57)
 LEATHER = (62, 35, 32)
 MAP_NODE_HALF_HEIGHT = 58
+BOSS_TEAR_OFFSET = 112
 MAP_UNROLL_SECONDS = 0.85
 # Horizontal bounds used by the floor definitions when placing route nodes.
 MAP_LAYOUT_LEFT, MAP_LAYOUT_RIGHT = 330, 1410
@@ -200,11 +201,19 @@ class CampaignScreen(BattleScreen):
                           self._map_node_x(target), target.y - scroll_y, color)
             for node in floor_map.nodes.values():
                 self._draw_map_node(node, scroll_y)
+            if floor_map.floor_number == 3:
+                # Let the roller enter with the map, without covering the title.
+                rod_top = self.map_viewport[3] + 42
+                rod_clip = p2d.SDL_Rect(
+                    round(self.map_viewport[0] * SCALE_X), HEIGHT - round(rod_top * SCALE_Y),
+                    round((self.map_viewport[2] - self.map_viewport[0]) * SCALE_X),
+                    round((rod_top - self.map_viewport[1]) * SCALE_Y),
+                )
+                p2d.SDL_RenderSetClipRect(renderer, rod_clip)
+                rod_bottom = floor_map.nodes["boss3"].y + MAP_NODE_HALF_HEIGHT - scroll_y - inset
+                self._draw_scroll_top_rod(self.map_scroll_floor3, rod_bottom)
         finally:
             p2d.SDL_RenderSetClipRect(renderer, None)
-        if floor_map.floor_number == 3:
-            # The top roller sits above the torn boss area, not under it.
-            self._draw_scroll_top_rod(self.map_scroll_floor3, inset)
         self._draw_route_panel(character_id, party, floor_map.floor_number)
         if interactive and self.map_is_open(floor_map):
             self._draw_map_scrollbar(floor_map, scroll_y)
@@ -229,7 +238,7 @@ class CampaignScreen(BattleScreen):
         left, bottom, right, top = self.map_viewport
         left += 68
         right -= 68
-        lower_edge = boss_y - 112
+        lower_edge = boss_y - BOSS_TEAR_OFFSET
         if lower_edge - 24 >= top:
             return
         # Keep the torn edge and stars in the same place while the map scrolls.
@@ -321,16 +330,19 @@ class CampaignScreen(BattleScreen):
         height = top - bottom
         # Bottom-origin source rows for the exposed paper between the two rolls.
         body_start, body_end = 128, 1396
-        texture_height = min(body_end - body_start, height + maximum)
-        ratio = texture_height / (height + maximum)
-        # The final-boss tear hides the top of the third-floor parchment. End
-        # the visible paper at that edge and move its artwork into view below it.
+        # The third-floor artwork ends at the tear in map coordinates, so the
+        # artwork and torn edge move by the same amount when the map scrolls.
         hidden_top = 0
         if floor_map.floor_number == 3:
-            tear_y = floor_map.nodes["boss3"].y - scroll_y - 112
+            tear_world_y = floor_map.nodes["boss3"].y - BOSS_TEAR_OFFSET
+            ratio = (body_end - body_start) / (tear_world_y - bottom)
+            tear_y = tear_world_y - scroll_y
             hidden_top = max(0, min(height - 2 * inset - 1, top - inset - tear_y))
-        low = body_start + round((scroll_y + inset + hidden_top) * ratio)
-        high = body_start + round((scroll_y + height - inset) * ratio)
+        else:
+            texture_height = min(body_end - body_start, height + maximum)
+            ratio = texture_height / (height + maximum)
+        low = body_start + round((scroll_y + inset) * ratio)
+        high = body_start + round((scroll_y + height - inset - hidden_top) * ratio)
         for src_y, src_h, dst_y, dst_h in (
             (low, high - low, bottom + inset, height - 2 * inset - hidden_top),
             (58, body_start - 58, bottom + inset - 42, 42),
@@ -340,13 +352,13 @@ class CampaignScreen(BattleScreen):
                 round((dst_y + dst_h / 2) * SCALE_Y), width, round(dst_h * SCALE_Y),
             )
         if floor_map.floor_number != 3:
-            self._draw_scroll_top_rod(scroll_image, inset)
+            self._draw_scroll_top_rod(scroll_image, top - inset)
 
-    def _draw_scroll_top_rod(self, scroll_image: p2d.Image, inset: int) -> None:
-        left, _, right, top = self.map_viewport
+    def _draw_scroll_top_rod(self, scroll_image: p2d.Image, bottom_y: int) -> None:
+        left, _, right, _ = self.map_viewport
         scroll_image.clip_draw(
             0, 1396, scroll_image.w, 1474 - 1396,
-            round((left + right) / 2 * SCALE_X), round((top - inset + 21) * SCALE_Y),
+            round((left + right) / 2 * SCALE_X), round((bottom_y + 21) * SCALE_Y),
             round((right - left - 24) * SCALE_X), round(42 * SCALE_Y),
         )
 
