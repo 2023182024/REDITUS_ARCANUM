@@ -1030,21 +1030,32 @@ class CampaignScreen(BattleScreen):
         self.text(720, 745, title, 27, GOLD, centered=True)
         instruction = "교체할 유물을 선택하세요. 교체는 무료입니다." if is_reward else f"보유 한도에 도달했습니다. 교체할 유물을 선택하세요.  ·  {price} 코인"
         self.text(720, 701, instruction, 15, TEXT, centered=True)
+        self.keyword_tooltips.clear()
+        self.image(self.relic_icons[new_relic_id], 720, 609, 96, 96)
+        self.text(720, 547, f"새 유물 · {relic.name}", 18, GOLD, centered=True)
+        self.text(720, 518, textwrap.shorten(relic.description, width=52), 13, TEXT, centered=True)
+        self.keyword_tooltips.append(((665, 555, 775, 660), relic.name, relic.description))
+        self.text(720, 469, "교체할 유물 선택", 16, GOLD, centered=True)
         self.relic_replace_rects.clear()
         centers = (360, 720, 1080)
         for index, relic_id in enumerate(relic_ids):
             center_x = centers[index % len(centers)]
             row = index // len(centers)
-            bottom = 390 if row == 0 else 260
-            rect = (center_x - 150, bottom, center_x + 150, bottom + 100)
+            bottom = 305 if row == 0 else 240
+            rect = (center_x - 150, bottom, center_x + 150, bottom + 140)
             self.relic_replace_rects.append(rect)
             old_relic = RELIC_BY_ID[relic_id]
-            self.panel(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], PANEL_LIGHT, LINE)
-            self.text(center_x, bottom + 66, old_relic.name, 17, TEXT, centered=True)
-            self.text(center_x, bottom + 34, textwrap.shorten(old_relic.description, width=28), 11, MUTED, centered=True)
+            hovered = self._inside(*self.mouse_position, rect)
+            self.panel(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], PANEL_LIGHT, GOLD if hovered else LINE)
+            self.image(self.relic_icons[relic_id], rect[0] + 68, bottom + 70, 88, 88)
+            self.text(rect[0] + 130, bottom + 102, old_relic.name, 16, TEXT)
+            for line_index, line in enumerate(textwrap.wrap(old_relic.description, width=20)[:2]):
+                self.text(rect[0] + 130, bottom + 69 - line_index * 20, line, 12, MUTED)
+            self.keyword_tooltips.append((rect, old_relic.name, old_relic.description))
         self.panel(*self.relic_replace_cancel_rect[:2], self.relic_replace_cancel_rect[2] - self.relic_replace_cancel_rect[0], self.relic_replace_cancel_rect[3] - self.relic_replace_cancel_rect[1], PANEL_LIGHT, LINE)
         self.text(720, 176, "보상 포기" if is_reward else "취소", 15, MUTED, centered=True)
         self.text(720, 110, f"보유 코인 {coins}", 14, GOLD, centered=True)
+        self._draw_keyword_tooltip()
         p2d.update_canvas()
 
     def shop_offer_at(self, x: int, y: int) -> int | None:
