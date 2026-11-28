@@ -9,6 +9,7 @@ from pathlib import Path
 import pico2d as p2d
 
 from battle import Battle
+from bgm import BgmDirector
 from campaign import FloorOne, FloorThree, FloorTwo
 from campaign_economy import SKIP_CARD_REWARD_COINS, STARTING_COINS, ShopOffer, choose_map_reward_kind, victory_coins
 from cards import (
@@ -30,6 +31,7 @@ def main() -> None:
     # Use SDL's best available texture scaling filter for downscaled images.
     p2d.SDL_SetHint(p2d.SDL_HINT_RENDER_SCALE_QUALITY, b"2")
     p2d.open_canvas(WIDTH, HEIGHT)
+    bgm = BgmDirector(project_root)
     try:
         core = p2d.pico2d
         if getattr(core, "window", None) and getattr(core, "SDL_SetWindowTitle", None):
@@ -1038,10 +1040,23 @@ def main() -> None:
                     floor_map=floor_map, character_id=selected_character_id,
                     party=campaign_roster, decks=campaign_decks, relic_ids=relic_ids,
                 )
+            node_kind = (
+                floor_map.nodes[active_node_id].kind
+                if floor_map and active_node_id and active_node_id in floor_map.nodes else None
+            )
+            bgm.update(
+                mode,
+                floor_map.floor_number if floor_map else 1,
+                node_kind,
+                battle.encounter_id if battle else None,
+                battle.final_boss.stage if battle and battle.final_boss else 1,
+                now,
+            )
             elapsed = time.monotonic() - frame_start
             if elapsed < 1 / 60:
                 time.sleep(1 / 60 - elapsed)
     finally:
+        bgm.stop()
         p2d.close_canvas()
 
 
