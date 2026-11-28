@@ -397,7 +397,7 @@ class CampaignScreen(BattleScreen):
         if node.node_id == "boss3":
             label = "최종 보스"
         if node.starred:
-            label += " ☆"
+            label = "각성"
         cell = self.map_seals.w // 3
         seal_y = y + 12
         if state == "available":

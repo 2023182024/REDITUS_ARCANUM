@@ -996,9 +996,9 @@ def main() -> None:
                 if reward_stage == "card":
                     title = "전투 승리 · 스킬 보상" if battle else "스테이지 보상"
                     if reward_options and reward_options[0][1].ultimate_owner_id:
-                        title = "보상 ☆ · 궁극 카드" if floor_map.nodes[active_node_id].starred else "희귀 보상 · 궁극 카드"
+                        title = "각성 · 궁극 카드" if floor_map.nodes[active_node_id].starred else "희귀 보상 · 궁극 카드"
                     elif not battle and floor_map and floor_map.nodes[active_node_id].starred:
-                        title = "보상 ☆ · 정예 스킬"
+                        title = "각성 · 정예 스킬"
                     screen.draw_reward_choice(
                         reward_character_id,
                         reward_options,
