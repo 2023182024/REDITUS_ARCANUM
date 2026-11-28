@@ -202,6 +202,9 @@ class CampaignScreen(BattleScreen):
                 self._draw_map_node(node, scroll_y)
         finally:
             p2d.SDL_RenderSetClipRect(renderer, None)
+        if floor_map.floor_number == 3:
+            # The top roller sits above the torn boss area, not under it.
+            self._draw_scroll_top_rod(self.map_scroll_floor3, inset)
         self._draw_route_panel(character_id, party, floor_map.floor_number)
         if interactive and self.map_is_open(floor_map):
             self._draw_map_scrollbar(floor_map, scroll_y)
@@ -331,12 +334,21 @@ class CampaignScreen(BattleScreen):
         for src_y, src_h, dst_y, dst_h in (
             (low, high - low, bottom + inset, height - 2 * inset - hidden_top),
             (58, body_start - 58, bottom + inset - 42, 42),
-            (body_end, 1474 - body_end, top - inset - hidden_top, 42),
         ):
             scroll_image.clip_draw(
                 0, src_y, scroll_image.w, src_h, x,
                 round((dst_y + dst_h / 2) * SCALE_Y), width, round(dst_h * SCALE_Y),
             )
+        if floor_map.floor_number != 3:
+            self._draw_scroll_top_rod(scroll_image, inset)
+
+    def _draw_scroll_top_rod(self, scroll_image: p2d.Image, inset: int) -> None:
+        left, _, right, top = self.map_viewport
+        scroll_image.clip_draw(
+            0, 1396, scroll_image.w, 1474 - 1396,
+            round((left + right) / 2 * SCALE_X), round((top - inset + 21) * SCALE_Y),
+            round((right - left - 24) * SCALE_X), round(42 * SCALE_Y),
+        )
 
     def max_map_scroll(self, floor_map: FloorOne | FloorTwo) -> int:
         if floor_map.floor_number < 2:
