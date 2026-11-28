@@ -215,12 +215,12 @@ FLOOR_THREE_ENCOUNTERS = {
 
 
 def _scale_returning_enemies(enemies: list[Enemy], origin_floor: int) -> list[Enemy]:
-    multiplier = {1: 3, 2: 2}[origin_floor]
+    multiplier = {1: 2, 2: 1.5}[origin_floor]
     for enemy in enemies:
         enemy.hp *= multiplier
         enemy.max_hp *= multiplier
         enemy.attack *= multiplier
-        enemy.speed *= multiplier
+        enemy.speed *= (int)(multiplier/2)
     return enemies
 
 
