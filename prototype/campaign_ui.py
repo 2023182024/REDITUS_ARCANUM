@@ -181,7 +181,7 @@ class CampaignScreen(BattleScreen):
             self._map_unroll_inset(floor_map, monotonic())
             if unroll_inset is None else unroll_inset
         )
-        self._draw_scroll_paper(scroll_y, maximum, inset, floor_map.floor_number)
+        self._draw_scroll_paper(scroll_y, maximum, inset, floor_map)
         bottom += inset
         top -= inset
         clip = p2d.SDL_Rect(round(left * SCALE_X), HEIGHT - round(top * SCALE_Y),
@@ -310,9 +310,9 @@ class CampaignScreen(BattleScreen):
         height = self.map_viewport[3] - self.map_viewport[1]
         return round((height - 4) / 2 * eased)
 
-    def _draw_scroll_paper(self, scroll_y: int, maximum: int, inset: int, floor_number: int) -> None:
+    def _draw_scroll_paper(self, scroll_y: int, maximum: int, inset: int, floor_map: FloorOne | FloorTwo) -> None:
         left, bottom, right, top = self.map_viewport
-        scroll_image = self.map_scroll_floor3 if floor_number == 3 else self.map_scroll
+        scroll_image = self.map_scroll_floor3 if floor_map.floor_number == 3 else self.map_scroll
         x = round((left + right) / 2 * SCALE_X)
         width = round((right - left - 24) * SCALE_X)
         height = top - bottom
@@ -320,12 +320,18 @@ class CampaignScreen(BattleScreen):
         body_start, body_end = 128, 1396
         texture_height = min(body_end - body_start, height + maximum)
         ratio = texture_height / (height + maximum)
-        low = body_start + round((scroll_y + inset) * ratio)
+        # The final-boss tear hides the top of the third-floor parchment. End
+        # the visible paper at that edge and move its artwork into view below it.
+        hidden_top = 0
+        if floor_map.floor_number == 3:
+            tear_y = floor_map.nodes["boss3"].y - scroll_y - 112
+            hidden_top = max(0, min(height - 2 * inset - 1, top - inset - tear_y))
+        low = body_start + round((scroll_y + inset + hidden_top) * ratio)
         high = body_start + round((scroll_y + height - inset) * ratio)
         for src_y, src_h, dst_y, dst_h in (
-            (low, high - low, bottom + inset, height - 2 * inset),
+            (low, high - low, bottom + inset, height - 2 * inset - hidden_top),
             (58, body_start - 58, bottom + inset - 42, 42),
-            (body_end, 1474 - body_end, top - inset, 42),
+            (body_end, 1474 - body_end, top - inset - hidden_top, 42),
         ):
             scroll_image.clip_draw(
                 0, src_y, scroll_image.w, src_h, x,
