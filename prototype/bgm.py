@@ -22,9 +22,9 @@ class Track:
 TRACKS = {
     "title": Track("Evening%20Fall%20-%20Harp.mp3", loop_end=134.5),
     "map": Track("great_labyrinth_bpm160.ogg"),
-    "vehicle": Track("Vehicle - OGA - Col Legno.wav", loop_end=64.25),
+    "vehicle": Track("Vehicle - OGA - Col Legno.wav", loop_end=64.00),
     "winter": Track("Battle in the winter.mp3", loop_end=254.0),
-    "battle3": Track("battleThemeA.mp3", loop_end=93.75),
+    "battle3": Track("battleThemeA.mp3", loop_end=92.00),
     "final1": Track("Heart of Machine.mp3", loop_end=227.75),
     # The publisher notes that the two filenames were accidentally swapped.
     "final2_intro": Track("boss_battle_#2_metal_loop.wav", once=True),
