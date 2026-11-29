@@ -1331,24 +1331,37 @@ class BattleScreen:
         source_width = self.qliphoth_body.w
         elapsed = max(0.0, now - boss.started_at - len(ROAR_FRAMES) / ROAR_FPS)
         swing = math.sin(math.tau * elapsed / 2.8)
+        swing_progress = (swing + 1) / 2
+        swing = 2 * swing_progress * swing_progress * (3 - 2 * swing_progress) - 1
         blend = min(1.0, elapsed / 0.45)
         blend = blend * blend * (3 - 2 * blend)
         left_scale = 1 + (0.11 + 1.11 * swing - 1) * blend
         right_scale = 1 + (0.11 - 1.11 * swing - 1) * blend
+        wing_crest = abs(swing) * blend
+        body_width = round(pose.width * (1 + 0.014 * wing_crest))
+        body_height = round(pose.height * (1 + 0.014 * wing_crest))
+        body_y = pose.y + round(3 * wing_crest)
 
         def draw_wing(image: p2d.Image, pivot_x: int, horizontal_scale: float) -> None:
-            width = max(1, round(pose.width * abs(horizontal_scale)))
+            width = max(1, round(body_width * abs(horizontal_scale)))
             signed_width = width if horizontal_scale >= 0 else -width
-            pivot_on_screen = pose.x + (pivot_x - source_width / 2) * pose.width / source_width
+            pivot_on_screen = pose.x + (pivot_x - source_width / 2) * body_width / source_width
             center_x = pivot_on_screen - (pivot_x - source_width / 2) * signed_width / source_width
             image.composite_draw(
-                0, "h" if horizontal_scale < 0 else "", round(center_x), pose.y, width, pose.height,
+                0, "h" if horizontal_scale < 0 else "", round(center_x), body_y, width, body_height,
             )
 
         # Screen-left wing stays behind the body; screen-right wing passes in front.
         draw_wing(self.qliphoth_left_wing, 770, left_scale)
-        self.qliphoth_body.draw(pose.x, pose.y, pose.width, pose.height)
-        self.qliphoth_core.draw(pose.x, pose.y, pose.width, pose.height)
+        self.qliphoth_body.draw(pose.x, body_y, body_width, body_height)
+        self.qliphoth_core.opacify(0.12 + 0.16 * wing_crest)
+        try:
+            self.qliphoth_core.draw(
+                pose.x, body_y, round(body_width * 1.035), round(body_height * 1.035),
+            )
+        finally:
+            self.qliphoth_core.opacify(1.0)
+        self.qliphoth_core.draw(pose.x, body_y, body_width, body_height)
         draw_wing(self.qliphoth_right_wing, 1058, right_scale)
 
     def _draw_boss_transition(self, battle: Battle, now: float, x: int, foot: int, sprite: EnemySprite) -> bool:
