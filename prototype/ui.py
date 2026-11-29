@@ -58,6 +58,8 @@ FINAL_BOSS_SUPPORT_POSITIONS = {
 # Visible sprite bounds in source pixels (alpha >= 32), excluding transparent padding.
 FINAL_BOSS_ART_BOUNDS = {"sephirot": (203, 14, 1421, 956), "qliphoth": (58, 15, 1475, 980)}
 FINAL_BOSS_SIZE = 2 / 3
+# Center of the blue core in the first-phase sprite, in source pixels.
+SEPHIROT_CHEST_CORE = (585, 714)
 FINAL_BOSS_RIGHT_OVERHANG = 146
 FINAL_BOSS_SUPPORT_SIZE = 2
 # Top and bottom visible rows for positioning the support HUDs.
@@ -286,12 +288,19 @@ class BattleScreen:
             if loading_progress:
                 loading_progress({"normal": 0.26, "elite": 0.37, "boss": 0.48}[rank], "적 이미지 준비 중")
         final_swan_art = asset_root / "images" / "enemies" / "boss" / "final_swan"
+        first_left, first_top, first_right, first_bottom = FINAL_BOSS_ART_BOUNDS["sephirot"]
+        first_scale = FINAL_BOSS_SIZE * (BATTLEFIELD[3] - BATTLEFIELD[1]) / (first_bottom - first_top)
         for key in ("sephirot", "qliphoth", "left_serpent", "right_blade", "left_serpent_dark", "right_blade_dark", "basileus"):
             sprite, self.defeat_sprites[key] = load_unit_sprites(final_swan_art / f"{key}.png")
             main = key in FINAL_BOSS_ART_BOUNDS
             if main:
-                _, top, _, bottom = FINAL_BOSS_ART_BOUNDS[key]
+                left, top, right, bottom = FINAL_BOSS_ART_BOUNDS[key]
                 scale = FINAL_BOSS_SIZE * (BATTLEFIELD[3] - BATTLEFIELD[1]) / (bottom - top)
+                if key == "qliphoth":
+                    # Match the first phase's visible footprint without distorting the wider wings.
+                    first_area = (first_right - first_left) * (first_bottom - first_top)
+                    second_area = (right - left) * (bottom - top)
+                    scale = first_scale * math.sqrt(first_area / second_area)
             else:
                 scale = min(166 / sprite.w, 126 / sprite.h)
             multiplier = 1 if main else FINAL_BOSS_SUPPORT_SIZE
@@ -1295,6 +1304,7 @@ class BattleScreen:
     def _draw_boss_transition(self, battle: Battle, now: float, x: int, foot: int, sprite: EnemySprite) -> bool:
         boss = battle.final_boss
         if boss.stage == 1 and not boss.boss.alive and battle.phase != "boss_revival":
+            remnant_core_x, remnant_core_y = self._sephirot_core_position(x, foot, sprite)
             grayscale = self.defeat_sprites["sephirot"]
             grayscale.opacify(0.68)
             try:
@@ -1305,7 +1315,7 @@ class BattleScreen:
             finally:
                 grayscale.opacify(1)
             if not falling:
-                self._draw_qliphoth_core(x - 34, foot + 60, 72, 78)
+                self._draw_qliphoth_core(remnant_core_x, remnant_core_y, 72, 78)
             return True
         if battle.phase not in ("boss_revival", "boss_roar"):
             return False
@@ -1340,8 +1350,9 @@ class BattleScreen:
         core_y = anim_foot + art.height * art_scale * (1 - (280 + dy) / 1016)
         core_w, core_h = art.width * art_scale * 180 / 1547, art.height * art_scale * 194 / 1016
         if rising:
-            core_x = (x - 34) * (1 - progress) + core_x * progress
-            core_y = (foot + 60) * (1 - progress) + core_y * progress
+            remnant_core_x, remnant_core_y = self._sephirot_core_position(x, foot, sprite)
+            core_x = remnant_core_x * (1 - progress) + core_x * progress
+            core_y = remnant_core_y * (1 - progress) + core_y * progress
             core_w = 72 * (1 - progress) + core_w * progress
             core_h = 78 * (1 - progress) + core_h * progress
         self._draw_qliphoth_core(core_x, core_y, round(core_w), round(core_h))
@@ -1355,6 +1366,15 @@ class BattleScreen:
                 edge = 2 + i % 5
                 self.rect(px, py, edge, edge, (13 + i % 3 * 7, 12, 21 + i % 4 * 8))
         return True
+
+    @staticmethod
+    def _sephirot_core_position(x: int, foot: int, sprite: EnemySprite) -> tuple[float, float]:
+        source_x, source_y = SEPHIROT_CHEST_CORE
+        return (
+            x + (source_x - sprite.image.w / 2) * sprite.width / sprite.image.w
+            * min(SCALE_X, SCALE_Y) / SCALE_X,
+            foot + sprite.height * (1 - source_y / sprite.image.h),
+        )
 
     def _draw_qliphoth_core(self, x: float, y: float, width: int, height: int) -> None:
         self.qliphoth_core.clip_draw(
