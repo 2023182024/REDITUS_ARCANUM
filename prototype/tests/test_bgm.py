@@ -53,6 +53,8 @@ class BgmTest(unittest.TestCase):
         self.assertEqual(scene_track("battle", 2, "boss"), "vehicle")
         self.assertEqual(scene_track("battle", 3, "elite"), "battle3")
         self.assertEqual(scene_track("battle", 3, "boss", ENCOUNTER_ID, 1), "final1")
+        self.assertEqual(scene_track("battle", 3, "boss", ENCOUNTER_ID, 1, "boss_false_victory"), "final1")
+        self.assertEqual(scene_track("battle", 3, "boss", ENCOUNTER_ID, 1, "boss_revival"), "final2")
         self.assertEqual(scene_track("battle", 3, "boss", ENCOUNTER_ID, 2), "final2")
 
     def test_cutoff_and_phase_two_handoff(self):
@@ -66,9 +68,14 @@ class BgmTest(unittest.TestCase):
         self.assertEqual(len(mixer.loaded), 2)
         self.assertTrue(mixer.loaded[0].stopped)
 
-        director.update("battle", 3, "boss", ENCOUNTER_ID, 2, now=200)
+        director.update("battle", 3, "boss", ENCOUNTER_ID, 1, now=199, battle_phase="boss_false_victory")
+        self.assertTrue(mixer.loaded[-1].filename.endswith("Heart of Machine.mp3"))
+        director.update("battle", 3, "boss", ENCOUNTER_ID, 1, now=200, battle_phase="boss_revival")
         self.assertTrue(mixer.loaded[-1].filename.endswith("boss_battle_#2_metal_loop.wav"))
         self.assertEqual(mixer.loaded[-1].played, [0])
+        intro_count = len(mixer.loaded)
+        director.update("battle", 3, "boss", ENCOUNTER_ID, 2, now=201, battle_phase="boss_roar")
+        self.assertEqual(len(mixer.loaded), intro_count)
         mixer.playing = False
         director.update("battle", 3, "boss", ENCOUNTER_ID, 2, now=240)
         self.assertTrue(mixer.loaded[-1].filename.endswith("boss_battle_#2_metal_opening.wav"))

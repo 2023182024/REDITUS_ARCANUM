@@ -38,12 +38,13 @@ def scene_track(
     node_kind: str | None = None,
     encounter_id: str | None = None,
     boss_stage: int = 1,
+    battle_phase: str | None = None,
 ) -> str:
     if mode in ("title", "select"):
         return "title"
     if mode == "battle":
         if encounter_id == ENCOUNTER_ID:
-            return "final2" if boss_stage == 2 else "final1"
+            return "final2" if boss_stage == 2 or battle_phase == "boss_revival" else "final1"
         if floor_number == 3:
             return "battle3"
         return "vehicle" if node_kind in ("elite", "boss") else "winter"
@@ -89,11 +90,12 @@ class BgmDirector:
         encounter_id: str | None = None,
         boss_stage: int = 1,
         now: float | None = None,
+        battle_phase: str | None = None,
     ) -> None:
         if self.disabled:
             return
         current = time.monotonic() if now is None else now
-        desired = scene_track(mode, floor_number, node_kind, encounter_id, boss_stage)
+        desired = scene_track(mode, floor_number, node_kind, encounter_id, boss_stage, battle_phase)
         if desired != self.scene:
             self.scene = desired
             self._play("final2_intro" if desired == "final2" else desired, current)
