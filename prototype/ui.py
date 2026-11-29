@@ -781,6 +781,23 @@ class BattleScreen:
             stroke.draw(x * SCALE_X, y * SCALE_Y)
         self.text(x, y, card.name, size, color, centered=True)
 
+    def _draw_ultimate_card_glow(
+        self, card: SkillCard, center_x: float, center_y: float, width: int, height: int,
+    ) -> None:
+        if not card.ultimate_owner_id:
+            return
+        frame = self.card_frames[card.ultimate_owner_id]
+        spread = max(4, round(min(width, height) * 0.045))
+        try:
+            for radius, opacity in ((2, 0.09), (1, 0.20)):
+                frame.opacify(opacity)
+                self.image(
+                    frame, center_x, center_y,
+                    width + 2 * radius * spread, height + 2 * radius * spread,
+                )
+        finally:
+            frame.opacify(1.0)
+
     def _draw_skill_card_face(
         self,
         hero: PlayerCharacter,
@@ -791,6 +808,7 @@ class BattleScreen:
     ) -> None:
         draw_w = max(2, round(CARD_W * visual_scale))
         draw_h = max(2, round(CARD_H * visual_scale))
+        self._draw_ultimate_card_glow(card, center_x, center_y, draw_w, draw_h)
         self._draw_card_rect(
             center_x,
             center_y,
@@ -1833,6 +1851,7 @@ class BattleScreen:
             draw_h = max(2, round(CARD_H * visual_scale))
             content_scale = visual_scale * CARD_LAYOUT_SCALE
             focused = card_index == self.action_cursor
+            self._draw_ultimate_card_glow(card, center_x, center_y, draw_w, draw_h)
             if focused:
                 self._draw_card_rect(
                     center_x, center_y, draw_w, draw_h, GOLD, inset=-CARD_FOCUS_PADDING, filled=False

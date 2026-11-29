@@ -473,6 +473,7 @@ class CampaignScreen(BattleScreen):
             center_x = card_x + card_width / 2
             center_y = card_y + card_height / 2
             content_scale = card_height / 188
+            self._draw_ultimate_card_glow(card, center_x, center_y, card_width, card_height)
             self._draw_card_rect(center_x, center_y, card_width, card_height, (31, 37, 50), inset=8)
             self._draw_card_illustration(
                 character_id, card, center_x, center_y, card_width, card_height
@@ -536,6 +537,7 @@ class CampaignScreen(BattleScreen):
             center_y = card_y + card_height / 2
             rect = (round(card_x), card_y, round(card_x + card_width), card_y + card_height)
             self.reward_choice_rects.append(rect)
+            self._draw_ultimate_card_glow(card, center_x, center_y, card_width, card_height)
             if index == cursor:
                 self._draw_card_rect(center_x, center_y, card_width, card_height, GOLD, inset=-5, filled=False)
             self._draw_card_rect(center_x, center_y, card_width, card_height, (31, 37, 50), inset=8)
