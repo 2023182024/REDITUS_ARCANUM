@@ -244,6 +244,9 @@ class BattleScreen:
         self.floor3_battle_background = p2d.load_image(
             str(asset_root / "images" / "backgrounds" / "floor3_battle_background.png")
         )
+        # RGB background textures default to SDL_BLENDMODE_NONE; enable alpha
+        # blending so the enlarged first-phase scene reveals phase two beneath.
+        p2d.SDL_SetTextureBlendMode(self.floor3_battle_background.texture, p2d.SDL_BLENDMODE_BLEND)
         self.final_boss_background = p2d.load_image(
             str(asset_root / "images" / "backgrounds" / "finalboss_battle_background.png")
         )
