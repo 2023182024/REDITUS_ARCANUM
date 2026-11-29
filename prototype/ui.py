@@ -80,6 +80,7 @@ FINAL_BOSS_PARTY_FOCUS = (343, 503)
 FINAL_BOSS_PARTY_FOCUS_SCALE = 1.43
 BOSS_VICTORY_CONFIRM = (636, 480, 804, 528)
 BOSS_CINEMATIC_PHASES = {"boss_collapse", "boss_false_victory", "boss_revival", "boss_roar"}
+ROAR_BACKGROUND_START_FRAME = 10
 PARTY_POSITIONS = ((230, 690), (230, 510), (230, 330), (230, 150))
 TURN_FOCUS_CENTER = (410, DESIGN_HEIGHT // 2)
 TURN_FOCUS_SCALE = 2.0
@@ -503,12 +504,15 @@ class BattleScreen:
     def _draw_battle_background(self, battle: Battle, now: float, floor_number: int) -> None:
         background = self.battle_background_for_floor(floor_number)
         boss = battle.final_boss
-        if not boss or (boss.stage == 1 and battle.phase != "boss_revival"):
+        if not boss or boss.stage == 1:
             background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
             return
         self.final_boss_background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
-        if battle.phase == "boss_revival":
-            t = min(1.0, max(0.0, (now - boss.started_at - 0.22) / (REVIVAL_DURATION - 0.22)))
+        if battle.phase == "boss_roar":
+            roar_start = ROAR_BACKGROUND_START_FRAME / ROAR_FPS
+            roar_end = len(ROAR_FRAMES) / ROAR_FPS
+            progress = min(1.0, max(0.0, (now - boss.started_at - roar_start) / (roar_end - roar_start)))
+            t = progress * progress * (3 - 2 * progress)
             background.opacify(1 - t)
             try:
                 background.draw(WIDTH // 2, HEIGHT // 2, round(WIDTH * (1 + t * 0.30)), round(HEIGHT * (1 + t * 0.30)))
