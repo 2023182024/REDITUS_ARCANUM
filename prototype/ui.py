@@ -288,19 +288,12 @@ class BattleScreen:
             if loading_progress:
                 loading_progress({"normal": 0.26, "elite": 0.37, "boss": 0.48}[rank], "적 이미지 준비 중")
         final_swan_art = asset_root / "images" / "enemies" / "boss" / "final_swan"
-        first_left, first_top, first_right, first_bottom = FINAL_BOSS_ART_BOUNDS["sephirot"]
-        first_scale = FINAL_BOSS_SIZE * (BATTLEFIELD[3] - BATTLEFIELD[1]) / (first_bottom - first_top)
         for key in ("sephirot", "qliphoth", "left_serpent", "right_blade", "left_serpent_dark", "right_blade_dark", "basileus"):
             sprite, self.defeat_sprites[key] = load_unit_sprites(final_swan_art / f"{key}.png")
             main = key in FINAL_BOSS_ART_BOUNDS
             if main:
-                left, top, right, bottom = FINAL_BOSS_ART_BOUNDS[key]
+                _, top, _, bottom = FINAL_BOSS_ART_BOUNDS[key]
                 scale = FINAL_BOSS_SIZE * (BATTLEFIELD[3] - BATTLEFIELD[1]) / (bottom - top)
-                if key == "qliphoth":
-                    # Match the first phase's visible footprint without distorting the wider wings.
-                    first_area = (first_right - first_left) * (first_bottom - first_top)
-                    second_area = (right - left) * (bottom - top)
-                    scale = first_scale * math.sqrt(first_area / second_area)
             else:
                 scale = min(166 / sprite.w, 126 / sprite.h)
             multiplier = 1 if main else FINAL_BOSS_SUPPORT_SIZE
