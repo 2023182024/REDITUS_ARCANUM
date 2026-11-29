@@ -62,6 +62,7 @@ FINAL_BOSS_SIZE = 2 / 3
 SEPHIROT_CHEST_CORE = (585, 714)
 FINAL_BOSS_RIGHT_OVERHANG = 146
 FINAL_BOSS_SUPPORT_SIZE = 2
+BASILEUS_ART_SCALE = 0.95
 # Top and bottom visible rows for positioning the support HUDs.
 FINAL_BOSS_SUPPORT_ART_ROWS = {
     "left_serpent": (38, 914),
@@ -301,8 +302,11 @@ class BattleScreen:
             else:
                 scale = min(166 / sprite.w, 126 / sprite.h)
             multiplier = 1 if main else FINAL_BOSS_SUPPORT_SIZE
+            size_factor = BASILEUS_ART_SCALE if key == "basileus" else 1
             self.enemy_sprites[key] = EnemySprite(
-                sprite, round(sprite.w * scale) * multiplier, round(sprite.h * scale) * multiplier,
+                sprite,
+                round(round(sprite.w * scale) * multiplier * size_factor),
+                round(round(sprite.h * scale) * multiplier * size_factor),
                 1.45 if main else 1,
                 trembles_on_defeat=main,
             )
