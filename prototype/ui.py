@@ -307,6 +307,9 @@ class BattleScreen:
                 trembles_on_defeat=main,
             )
         self.qliphoth_roar = p2d.load_image(str(final_swan_art / "qliphoth_roar.png"))
+        self.qliphoth_body = p2d.load_image(str(final_swan_art / "qliphoth_body.png"))
+        self.qliphoth_left_wing = p2d.load_image(str(final_swan_art / "qliphoth_left_wing.png"))
+        self.qliphoth_right_wing = p2d.load_image(str(final_swan_art / "qliphoth_right_wing.png"))
         self.qliphoth_core = p2d.load_image(str(final_swan_art / "qliphoth_core.png"))
         if loading_progress:
             loading_progress(0.59, "최종 보스 이미지 준비 중")
@@ -1217,12 +1220,16 @@ class BattleScreen:
             self.circle(marker_x, marker_y, 65 * scale, GOLD)
         if main and self._draw_boss_transition(battle, now, x, foot_y, sprite):
             return
+        layered_qliphoth = bool(main and boss.stage == 2 and enemy.alive)
         if not self._draw_unit_body(
             enemy, sprite.image, x, foot_y + sprite.height // 2, sprite.width, sprite.height, now,
+            hidden=layered_qliphoth,
             trembles_on_defeat=sprite.trembles_on_defeat,
         ):
             self.circle(marker_x, marker_y, 40, (72, 68, 81), filled=True)
             self.text(marker_x, marker_y, "DOWN", 14, MUTED, centered=True)
+        elif layered_qliphoth:
+            self._draw_qliphoth_wings(boss, enemy, now)
         if main:
             x, foot_y, hud_width = self._final_boss_hud_geometry(battle)
             self.panel(x - hud_width // 2, 9, hud_width, foot_y - 9, INK, GOLD if target else LINE)
@@ -1300,6 +1307,31 @@ class BattleScreen:
         self.panel(x - width // 2, y - 12, width, 24, INK, CORAL)
         self.text(x, y, label, 13, GOLD, centered=True)
         self.keyword_tooltips.append(((x - width // 2, y - 12, x + width // 2, y + 12), label, detail))
+
+    def _draw_qliphoth_wings(self, boss, enemy: Enemy, now: float) -> None:
+        pose = self.unit_poses[enemy.unit_id]
+        source_width = self.qliphoth_body.w
+        elapsed = max(0.0, now - boss.started_at - len(ROAR_FRAMES) / ROAR_FPS)
+        swing = math.sin(math.tau * elapsed / 2.8)
+        blend = min(1.0, elapsed / 0.45)
+        blend = blend * blend * (3 - 2 * blend)
+        left_scale = 1 + (0.11 + 1.11 * swing - 1) * blend
+        right_scale = 1 + (0.11 - 1.11 * swing - 1) * blend
+
+        def draw_wing(image: p2d.Image, pivot_x: int, horizontal_scale: float) -> None:
+            width = max(1, round(pose.width * abs(horizontal_scale)))
+            signed_width = width if horizontal_scale >= 0 else -width
+            pivot_on_screen = pose.x + (pivot_x - source_width / 2) * pose.width / source_width
+            center_x = pivot_on_screen - (pivot_x - source_width / 2) * signed_width / source_width
+            image.composite_draw(
+                0, "h" if horizontal_scale < 0 else "", round(center_x), pose.y, width, pose.height,
+            )
+
+        # Screen-left wing stays behind the body; screen-right wing passes in front.
+        draw_wing(self.qliphoth_left_wing, 770, left_scale)
+        self.qliphoth_body.draw(pose.x, pose.y, pose.width, pose.height)
+        self.qliphoth_core.draw(pose.x, pose.y, pose.width, pose.height)
+        draw_wing(self.qliphoth_right_wing, 1058, right_scale)
 
     def _draw_boss_transition(self, battle: Battle, now: float, x: int, foot: int, sprite: EnemySprite) -> bool:
         boss = battle.final_boss
