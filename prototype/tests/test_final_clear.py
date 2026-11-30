@@ -19,8 +19,11 @@ class FinalClearTest(unittest.TestCase):
         battle.enemies = battle.final_boss.start_second_stage(battle.round)
         battle.final_boss.boss.hp = 0
         battle.final_boss.boss.alive = False
+        battle.final_boss.revive_at[battle.final_boss.enemies[1].unit_id] = battle.round + 1
         self.assertTrue(battle._check_battle_end())
         self.assertEqual(battle.phase, "boss_final_death")
+        self.assertFalse(battle.final_boss.revive_at)
+        self.assertTrue(all(not support.alive and support.hp == 0 for support in battle.final_boss.enemies[1:]))
         start = battle.final_boss.started_at
         battle.update(start + FINAL_DEATH_DURATION - 0.01)
         self.assertEqual(battle.phase, "boss_final_death")

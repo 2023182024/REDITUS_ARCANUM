@@ -322,6 +322,7 @@ class BattleScreen:
         self.qliphoth_right_wing = p2d.load_image(str(final_swan_art / "qliphoth_right_wing.png"))
         self.qliphoth_core = p2d.load_image(str(final_swan_art / "qliphoth_core.png"))
         self.final_core_glow = p2d.load_image(str(asset_root / "images" / "effects" / "final_core_glow.png"))
+        self.final_dark_boom = p2d.load_image(str(asset_root / "images" / "effects" / "boom_dark.png"))
         if loading_progress:
             loading_progress(0.59, "최종 보스 이미지 준비 중")
         for character_id in "ABCD":
@@ -1008,8 +1009,8 @@ class BattleScreen:
         enemies = battle.enemies
         if not battle.final_boss and len(enemies) >= 3:
             enemies = enemies[1:] + enemies[:1]
-        if battle.phase in ("boss_final_death", "boss_final_clear"):
-            enemies = [battle.final_boss.boss] if battle.phase == "boss_final_death" else []
+        if battle.phase == "boss_final_clear":
+            enemies = []
         for enemy in enemies:
             self._draw_enemy(enemy, battle, now)
         if battle.active:
@@ -1422,10 +1423,11 @@ class BattleScreen:
         core_y = pose.y + (1016 / 2 - 280) * pose.height / 1016
         core_width = pose.width * 180 / 1547 / SCALE_Y
         core_height = pose.height * 194 / 1016 / SCALE_Y
-        center_x = pose.x + (core_x - pose.x) * absorb
-        center_y = pose.y + (core_y - pose.y) * absorb
         size = max(0.015, 1 - 0.985 * absorb)
         angle = math.tau * 0.85 * absorb
+        offset_x, offset_y = pose.x - core_x, pose.y - core_y
+        center_x = core_x + size * (offset_x * math.cos(angle) - offset_y * math.sin(angle))
+        center_y = core_y + size * (offset_x * math.sin(angle) + offset_y * math.cos(angle))
         flutter = math.sin(math.tau * elapsed / 1.4)
 
         if elapsed < FINAL_DEATH_ABSORB_DURATION:
@@ -1439,6 +1441,14 @@ class BattleScreen:
                 draw_y = center_y + center_offset * math.sin(angle)
                 image.composite_draw(angle, "", round(draw_x), round(draw_y), width, body_height)
 
+            self.final_dark_boom.opacify(0.78)
+            try:
+                self.final_dark_boom.composite_draw(
+                    -angle * 0.4, "", round(center_x), round(center_y),
+                    round(body_width * 1.18), round(body_height * 1.18),
+                )
+            finally:
+                self.final_dark_boom.opacify(1.0)
             layer(self.qliphoth_left_wing, 1 + 0.34 * flutter, 770)
             layer(self.qliphoth_body)
             layer(self.qliphoth_right_wing, 1 - 0.34 * flutter, 1058)

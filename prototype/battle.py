@@ -401,6 +401,10 @@ class Battle:
             self.selected_card = None
             self.phase = "boss_final_death"
             self.final_boss.started_at = time.monotonic()
+            self.final_boss.revive_at.clear()
+            for support in self.final_boss.enemies[1:]:
+                support.hp = 0
+                support.alive = False
             return True
         elif not self.living_enemies:
             self.phase = "victory"
