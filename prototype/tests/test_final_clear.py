@@ -33,6 +33,7 @@ class FinalClearTest(unittest.TestCase):
         battle.final_boss.revive_at[battle.final_boss.enemies[1].unit_id] = battle.round + 1
         self.assertTrue(battle._check_battle_end())
         self.assertEqual(battle.phase, "boss_final_death")
+        self.assertIn("boss_roar", battle.sfx_events)
         self.assertFalse(battle.final_boss.revive_at)
         self.assertTrue(all(not support.alive and support.hp == 0 for support in battle.final_boss.enemies[1:]))
         start = battle.final_boss.started_at

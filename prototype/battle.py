@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from cards import SkillCard
 from final_boss import (
     ALL_PARTY_ATTACKS, COLLAPSE_DURATION, ENCOUNTER_ID, FINAL_DEATH_DURATION, GAGIEL_SPEED,
-    REVIVAL_DURATION, ROAR_FPS, ROAR_FRAMES, SPLASH, SUPPORT_EFFECTS, FinalBoss,
+    REVIVAL_DURATION, ROAR_FPS, ROAR_FRAMES, ROAR_IMPACT_FRAME, SPLASH, SUPPORT_EFFECTS, FinalBoss,
 )
 from status_effects import StatusEffect
 from traits import LUMIEL_TARGET_WEIGHT, NEIRA_NEXT_ROUND_ATTACK_BONUS, NEIRA_TARGET_WEIGHT
@@ -145,6 +145,8 @@ class Battle:
         self.result_started_at = 0.0
         self.attack_effect: AttackEffectState | None = None
         self.defense_effect: DefenseEffectState | None = None
+        self.sfx_events: list[str] = []
+        self.boss_roar_sound_played = False
         self.result_until = 0.0
         self.log_lines: list[str] = []
         self.roll_by_id: dict[str, int] = {}
@@ -401,6 +403,7 @@ class Battle:
             self.selected_card = None
             self.phase = "boss_final_death"
             self.final_boss.started_at = time.monotonic()
+            self.sfx_events.append("boss_roar")
             self.final_boss.revive_at.clear()
             for support in self.final_boss.enemies[1:]:
                 support.hp = 0
@@ -1039,6 +1042,11 @@ class Battle:
             self.neira_draw_round = self.round
             drawn = target.draw(1)
             self._note(f"틈새 포착 · {target.name} 카드 {drawn}장 드로우")
+        defense_sound = (
+            "avoid" if neira_evasion else
+            {"PERFECT": "perfect_guard", "GOOD": "guard", "MISS": "defense_fail"}[quality]
+        )
+        self.sfx_events.append(defense_sound)
         if quality in ("GOOD", "PERFECT"):
             effect_key = "avoid" if neira_evasion else "guard"
             self.defense_effect = DefenseEffectState(target.unit_id, effect_key, time.monotonic())
@@ -1164,6 +1172,8 @@ class Battle:
     def _record_attack_effect(
         self, source: Combatant, target: Combatant, quality: str
     ) -> None:
+        if source.side == "player":
+            self.sfx_events.append(f"attack_{source.unit_id}")
         self.attack_effect = AttackEffectState(
             source_id=source.unit_id,
             target_id=target.unit_id,
@@ -1215,6 +1225,10 @@ class Battle:
                 self.final_boss.started_at = current
                 self.phase = "boss_roar"
         elif self.phase == "boss_roar":
+            roar_impact_at = self.final_boss.started_at + ROAR_IMPACT_FRAME / ROAR_FPS
+            if not self.boss_roar_sound_played and current >= roar_impact_at - 1e-7:
+                self.sfx_events.append("boss_roar")
+                self.boss_roar_sound_played = True
             if current - self.final_boss.started_at >= len(ROAR_FRAMES) / ROAR_FPS:
                 self._begin_round()
         elif self.phase == "round_intro" and current >= self.round_intro_until:

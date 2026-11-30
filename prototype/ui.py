@@ -17,7 +17,7 @@ from cards import FLOOR_THREE_SKILLS, SkillCard
 from final_boss import (
     ALL_PARTY_ATTACKS, BASILEUS_ID, BLADE_ID, FINAL_DEATH_ABSORB_DURATION,
     FINAL_DEATH_DURATION, REVIVAL_DURATION, ROAR_FPS,
-    ROAR_FRAMES, SERPENT_ID, SUPPORT_EFFECTS,
+    ROAR_FRAMES, ROAR_IMPACT_FRAME, SERPENT_ID, SUPPORT_EFFECTS,
 )
 from relics import MAX_RELICS, RELIC_BY_ID
 from unit_sprites import UnitSpritePose, load_unit_sprites
@@ -86,7 +86,7 @@ BOSS_CINEMATIC_PHASES = {
     "boss_collapse", "boss_false_victory", "boss_revival", "boss_roar",
     "boss_final_death", "boss_final_clear",
 }
-ROAR_BACKGROUND_START_FRAME = 10
+ROAR_BACKGROUND_START_FRAME = ROAR_IMPACT_FRAME
 PARTY_POSITIONS = ((230, 690), (230, 510), (230, 330), (230, 150))
 TURN_FOCUS_CENTER = (410, DESIGN_HEIGHT // 2)
 TURN_FOCUS_SCALE = 2.0
@@ -412,6 +412,10 @@ class BattleScreen:
         self.selected_card_key: tuple[str, int] | None = None
         self.selected_card_motion: CardMotion | None = None
         self.returning_card_motions: dict[tuple[str, int], CardMotion] = {}
+        self.sfx_events: list[str] = []
+        self._sfx_battle: Battle | None = None
+        self._sfx_phase: str | None = None
+        self._sfx_reveal_started_at = 0.0
         self.party_display_positions: dict[str, tuple[int, int]] = {}
         self.last_player_party_positions: dict[str, tuple[int, int]] = {}
 
@@ -502,6 +506,7 @@ class BattleScreen:
         self.rect(x, y, w, h, border, filled=False)
 
     def draw(self, battle: Battle, now: float, floor_number: int = 1) -> None:
+        self._sync_card_sfx(battle)
         if self.pose_encounter is not battle.enemies:
             self.pose_encounter = battle.enemies
             self.unit_poses.clear()
@@ -524,6 +529,23 @@ class BattleScreen:
         if battle.phase == "round_intro":
             self._draw_round_intro(battle, now)
         p2d.update_canvas()
+
+    def _sync_card_sfx(self, battle: Battle) -> None:
+        if self._sfx_battle is not battle:
+            self._sfx_battle = battle
+            self._sfx_phase = None
+            self._sfx_reveal_started_at = 0.0
+        phase = battle.phase
+        if self._sfx_phase == "player" and phase != "player":
+            self.sfx_events.append("card_swap")
+        if self._sfx_phase == "enemy_skill_reveal" and phase != "enemy_skill_reveal":
+            self.sfx_events.append("card_swap")
+        if phase == "enemy_skill_reveal" and (
+            self._sfx_phase != phase or self._sfx_reveal_started_at != battle.enemy_skill_reveal_started_at
+        ):
+            self.sfx_events.append("card_swap")
+            self._sfx_reveal_started_at = battle.enemy_skill_reveal_started_at
+        self._sfx_phase = phase
 
     def _draw_battle_background(self, battle: Battle, now: float, floor_number: int) -> None:
         background = self.battle_background_for_floor(floor_number)
@@ -685,6 +707,8 @@ class BattleScreen:
         selected_key = (hero.unit_id, id(card)) if hero and card else None
         if selected_key == self.selected_card_key:
             return
+        if selected_key is not None or self.selected_card_key is not None:
+            self.sfx_events.append("card_swap")
 
         if self.selected_card_key and self.selected_card_motion:
             old_key = self.selected_card_key
@@ -2139,6 +2163,8 @@ class BattleScreen:
                 continue
             if self._inside(x, y, self._card_pointer_rect(index, card_x, card_y, include_hover=False)):
                 self.action_cursor = index
+                if self.hovered_card_index != index:
+                    self.sfx_events.append("card_hover")
                 self.hovered_card_index = index
                 return
 
@@ -2338,6 +2364,8 @@ class BattleScreen:
             self.hovered_card_index = None
             self.card_hover_progress.clear()
             self.card_hover_last_at = self.card_animation_started_at
+            if battle.active.hand:
+                self.sfx_events.append("card_swap")
         if battle.living_enemies and not any(enemy.unit_id == self.target_enemy_id for enemy in battle.living_enemies):
             self.target_enemy_id = battle.living_enemies[0].unit_id
 

@@ -804,6 +804,14 @@ class CampaignScreen(BattleScreen):
     def card_replace_cancel_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.card_replace_cancel_rect)
 
+    def shop_card_offer_at(self, x: int, y: int, offers: list[ShopOffer]) -> int | None:
+        for index, offer in enumerate(offers):
+            if offer.category == "card":
+                center_x = (275, 722, 1169)[index]
+                if self._inside(x, y, (center_x - 207, 247, center_x + 207, 830)):
+                    return index
+        return None
+
     def draw_shop(
         self,
         coins: int,

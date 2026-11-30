@@ -26,6 +26,7 @@ from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
 from progress import final_clear_unlocked, record_final_clear
 from shop import ShopSession
+from sfx import SfxDirector
 from traits import TRAIT_LEVELS, available_traits
 from units import CHARACTER_DATA, PlayerCharacter, create_party, fully_restore_party
 from ui import HEIGHT, SCALE_X, SCALE_Y, WIDTH
@@ -48,6 +49,8 @@ def main() -> None:
             start_screen_image=loading_screen.background,
             loading_progress=loading_screen.draw,
         )
+        loading_screen.draw(0.96, "효과음 준비 중")
+        sfx = SfxDirector(project_root)
         screen.title_cleared = final_clear_unlocked(project_root)
         screen.draw_title()
         mode = "title"
@@ -86,6 +89,7 @@ def main() -> None:
         campaign_roster: list[PlayerCharacter] = []
         shop = ShopSession()
         shop_card_offer_index: int | None = None
+        shop_card_hover_index: int | None = None
         shop_card_target_id: str | None = None
         pending_shop_card: SkillCard | None = None
         revive_offer_index: int | None = None
@@ -609,7 +613,14 @@ def main() -> None:
                         screen.handle_mouse_move(battle, x, y)
                     elif mode in ("card_replace", "shop_card_replace"):
                         replace_index = screen.card_replace_at(x, y)
+                        if replace_index is not None and replace_index != card_replace_cursor:
+                            screen.sfx_events.append("card_hover")
                         card_replace_cursor = replace_index if replace_index is not None else -1
+                    elif mode == "shop":
+                        hover_index = screen.shop_card_offer_at(x, y, shop.offers)
+                        if hover_index is not None and hover_index != shop_card_hover_index:
+                            screen.sfx_events.append("card_hover")
+                        shop_card_hover_index = hover_index
                     elif mode == "shop_card_target":
                         hover_index = screen.reward_character_at(x, y)
                         reward_character_cursor = hover_index if hover_index is not None else -1
@@ -623,6 +634,8 @@ def main() -> None:
                     elif mode == "reward":
                         if reward_stage == "card":
                             hover_index = screen.reward_choice_at(x, y)
+                            if hover_index is not None and hover_index != reward_cursor:
+                                screen.sfx_events.append("card_hover")
                             reward_cursor = hover_index if hover_index is not None else -1
                         else:
                             hover_index = screen.reward_character_at(x, y)
@@ -1173,6 +1186,10 @@ def main() -> None:
                 battle_phase=battle.phase if battle else None,
                 title_cleared=screen.title_cleared,
             )
+            if battle:
+                sfx.drain(battle.sfx_events, screen.sfx_events)
+            else:
+                sfx.drain(screen.sfx_events)
             elapsed = time.monotonic() - frame_start
             if elapsed < 1 / 60:
                 time.sleep(1 / 60 - elapsed)

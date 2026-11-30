@@ -24,6 +24,7 @@ FINAL_DEATH_DURATION = 3.65
 REVIVAL_DURATION = 1.35
 ROAR_FRAMES = (*range(16), *range(10, 16), *range(10, 24))
 ROAR_FPS = 12
+ROAR_IMPACT_FRAME = 10
 
 # Provisional values where the design document leaves the amount unspecified.
 ASIYAH_REDUCTION = 0.25
