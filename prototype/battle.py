@@ -1061,7 +1061,7 @@ class Battle:
         if quality == "PERFECT" and damage and self._has_relic("counter_bell") and source.alive:
             reflected = self._receive_hit(source, damage * 0.3, attacker=target)
             self._note(f"반격의 종 · {source.name}에게 {reflected} 피해를 반사했습니다.")
-        if damage:
+        if damage or (boss and source is boss.boss and skill.power > 0):
             self._record_attack_effect(source, target, quality)
         if damage and quality == "MISS" and skill.status_key and target.alive:
             target.statuses.apply(skill.status_key, skill.status_turns, skill.status_amount)

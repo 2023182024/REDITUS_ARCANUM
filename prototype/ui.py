@@ -336,6 +336,8 @@ class BattleScreen:
             "C": "C_arcane_burst.png",
             "D": "D_chain_flurry.png",
             "enemy": "enemy_impact.png",
+            "final_boss_light": "final_boss_light_beam.png",
+            "final_boss_dark": "final_boss_dark_pillar.png",
             "perfect": "perfect_flash.png",
         }
         self.attack_effects = {
@@ -1602,7 +1604,12 @@ class BattleScreen:
         if not source or not target:
             return
 
-        sprite_key = source.unit_id if source.side == "player" else "enemy"
+        if source.side == "player":
+            sprite_key = source.unit_id
+        elif battle.final_boss and source is battle.final_boss.boss:
+            sprite_key = "final_boss_light" if battle.final_boss.stage == 1 else "final_boss_dark"
+        else:
+            sprite_key = "enemy"
         sprite = self.attack_effects[sprite_key]
         progress = max(0.0, min(1.0, elapsed / duration))
         eased = 1.0 - (1.0 - progress) ** 3
@@ -1614,9 +1621,16 @@ class BattleScreen:
             "C": (200, 200),
             "D": (218, 218),
             "enemy": (185, 185),
+            "final_boss_light": (260, 260),
+            "final_boss_dark": (270, 270),
         }
         width, height = dimensions[sprite_key]
-        x, y = self._unit_position(battle, target)
+        target_x, target_y = self._unit_position(battle, target)
+        x, y = target_x, target_y
+        if sprite_key == "final_boss_dark":
+            # This sprite's impact point is below and left of its canvas center.
+            x += round(40 * scale)
+            y += round(75 * scale)
         sprite.opacify(opacity)
         self.image(sprite, x, y, round(width * scale), round(height * scale))
         sprite.opacify(1.0)
@@ -1626,7 +1640,7 @@ class BattleScreen:
             flash_progress = min(1.0, elapsed / 0.34)
             flash_scale = 0.42 + 0.82 * flash_progress
             flash.opacify(max(0.0, 1.0 - flash_progress))
-            self.image(flash, x, y, round(124 * flash_scale), round(124 * flash_scale))
+            self.image(flash, target_x, target_y, round(124 * flash_scale), round(124 * flash_scale))
             flash.opacify(1.0)
 
     def _draw_player_attack_sprite(self, battle: Battle, now: float) -> None:
