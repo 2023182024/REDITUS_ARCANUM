@@ -35,7 +35,8 @@ MAP_NODE_HALF_HEIGHT = 58
 BOSS_TEAR_OFFSET = 112
 BOSS_TEAR_OVERLAP = 28
 MAP_UNROLL_SECONDS = 0.85
-MAP_SCROLL_SWAP_SECONDS = 0.42
+MAP_SCROLL_EXIT_SECONDS = 0.80
+MAP_SCROLL_ENTER_SECONDS = 0.55
 # Horizontal bounds used by the floor definitions when placing route nodes.
 MAP_LAYOUT_LEFT, MAP_LAYOUT_RIGHT = 330, 1410
 RELIC_COLUMN_WIDTH = 180
@@ -186,18 +187,7 @@ class CampaignScreen(BattleScreen):
             if unroll_inset is None else unroll_inset
         )
         renderer = p2d.pico2d.renderer
-        if map_offset_x:
-            # Keep a travelling scroll inside the map column, including its rods.
-            strip = p2d.SDL_Rect(
-                round(left * SCALE_X), 0,
-                round((right - left) * SCALE_X), HEIGHT,
-            )
-            p2d.SDL_RenderSetClipRect(renderer, strip)
-        try:
-            self._draw_scroll_paper(scroll_y, maximum, inset, floor_map, map_offset_x)
-        finally:
-            if map_offset_x:
-                p2d.SDL_RenderSetClipRect(renderer, None)
+        self._draw_scroll_paper(scroll_y, maximum, inset, floor_map, map_offset_x)
         bottom += inset
         top -= inset
         clip = p2d.SDL_Rect(round(left * SCALE_X), HEIGHT - round(top * SCALE_Y),
@@ -218,13 +208,7 @@ class CampaignScreen(BattleScreen):
         finally:
             p2d.SDL_RenderSetClipRect(renderer, None)
         if floor_map.floor_number == 3:
-            if map_offset_x:
-                p2d.SDL_RenderSetClipRect(renderer, strip)
-            try:
-                self._draw_scroll_top_rod(self.map_scroll_floor3, self.map_viewport[3] - inset, map_offset_x)
-            finally:
-                if map_offset_x:
-                    p2d.SDL_RenderSetClipRect(renderer, None)
+            self._draw_scroll_top_rod(self.map_scroll_floor3, self.map_viewport[3] - inset, map_offset_x)
         self._draw_route_panel(character_id, party, floor_map.floor_number)
         if interactive and self.map_is_open(floor_map):
             self._draw_map_scrollbar(floor_map, scroll_y)

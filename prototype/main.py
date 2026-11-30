@@ -17,7 +17,10 @@ from cards import (
     available_ultimate_cards, common_card, enemy_skills, normal_card_count,
     player_reward_card, starter_deck,
 )
-from campaign_ui import MAP_SCROLL_SWAP_SECONDS, MAP_UNROLL_SECONDS, CampaignScreen, MapPan
+from campaign_ui import (
+    MAP_SCROLL_ENTER_SECONDS, MAP_SCROLL_EXIT_SECONDS, MAP_UNROLL_SECONDS,
+    CampaignScreen, MapPan,
+)
 from loading_screen import LoadingScreen
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
@@ -839,7 +842,7 @@ def main() -> None:
                 and floor_transition_started_at is not None and selected_character_id
             ):
                 elapsed = now - floor_transition_started_at
-                slide_distance = screen.map_viewport[2] - screen.map_viewport[0] + 80
+                slide_distance = screen.map_viewport[2] + 80
                 folded_inset = screen.map_fold_inset(1)
                 if elapsed < MAP_UNROLL_SECONDS:
                     screen.draw_map(
@@ -849,8 +852,8 @@ def main() -> None:
                         unroll_inset=screen.map_fold_inset(elapsed / MAP_UNROLL_SECONDS),
                         interactive=False,
                     )
-                elif elapsed < MAP_UNROLL_SECONDS + MAP_SCROLL_SWAP_SECONDS:
-                    progress = (elapsed - MAP_UNROLL_SECONDS) / MAP_SCROLL_SWAP_SECONDS
+                elif elapsed < MAP_UNROLL_SECONDS + MAP_SCROLL_EXIT_SECONDS:
+                    progress = (elapsed - MAP_UNROLL_SECONDS) / MAP_SCROLL_EXIT_SECONDS
                     eased = progress * progress * (3 - 2 * progress)
                     screen.draw_map(
                         floor_map, selected_character_id, decks=campaign_decks,
@@ -864,9 +867,9 @@ def main() -> None:
                         floor_map = floor_transition_target
                         map_scroll_y = 0
                         fully_restore_party(campaign_roster)
-                    arrival_elapsed = elapsed - MAP_UNROLL_SECONDS - MAP_SCROLL_SWAP_SECONDS
-                    if arrival_elapsed < MAP_SCROLL_SWAP_SECONDS:
-                        progress = arrival_elapsed / MAP_SCROLL_SWAP_SECONDS
+                    arrival_elapsed = elapsed - MAP_UNROLL_SECONDS - MAP_SCROLL_EXIT_SECONDS
+                    if arrival_elapsed < MAP_SCROLL_ENTER_SECONDS:
+                        progress = arrival_elapsed / MAP_SCROLL_ENTER_SECONDS
                         eased = progress * progress * (3 - 2 * progress)
                         screen.draw_map(
                             floor_map, selected_character_id, decks=campaign_decks,
