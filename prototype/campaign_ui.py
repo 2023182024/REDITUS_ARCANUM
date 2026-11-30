@@ -35,6 +35,7 @@ MAP_NODE_HALF_HEIGHT = 58
 BOSS_TEAR_OFFSET = 112
 BOSS_TEAR_OVERLAP = 28
 MAP_UNROLL_SECONDS = 0.85
+MAP_SCROLL_SWAP_SECONDS = 0.42
 # Horizontal bounds used by the floor definitions when placing route nodes.
 MAP_LAYOUT_LEFT, MAP_LAYOUT_RIGHT = 330, 1410
 RELIC_COLUMN_WIDTH = 180
@@ -156,6 +157,7 @@ class CampaignScreen(BattleScreen):
         scroll_y: int = 0,
         *,
         unroll_inset: int | None = None,
+        map_offset_x: int = 0,
         interactive: bool = True,
         present: bool = True,
     ) -> None:
@@ -183,29 +185,46 @@ class CampaignScreen(BattleScreen):
             self._map_unroll_inset(floor_map, monotonic())
             if unroll_inset is None else unroll_inset
         )
-        self._draw_scroll_paper(scroll_y, maximum, inset, floor_map)
+        renderer = p2d.pico2d.renderer
+        if map_offset_x:
+            # Keep a travelling scroll inside the map column, including its rods.
+            strip = p2d.SDL_Rect(
+                round(left * SCALE_X), 0,
+                round((right - left) * SCALE_X), HEIGHT,
+            )
+            p2d.SDL_RenderSetClipRect(renderer, strip)
+        try:
+            self._draw_scroll_paper(scroll_y, maximum, inset, floor_map, map_offset_x)
+        finally:
+            if map_offset_x:
+                p2d.SDL_RenderSetClipRect(renderer, None)
         bottom += inset
         top -= inset
         clip = p2d.SDL_Rect(round(left * SCALE_X), HEIGHT - round(top * SCALE_Y),
                             round((right - left) * SCALE_X), round((top - bottom) * SCALE_Y))
-        renderer = p2d.pico2d.renderer
         p2d.SDL_RenderSetClipRect(renderer, clip)
         try:
             if floor_map.floor_number == 3:
-                self._draw_boss_region(floor_map.nodes["boss3"].y - scroll_y)
+                self._draw_boss_region(floor_map.nodes["boss3"].y - scroll_y, map_offset_x)
             for source_id, target_id in floor_map.edges:
                 source, target = floor_map.nodes[source_id], floor_map.nodes[target_id]
                 color = SEPIA if source.cleared or target.unlocked else (134, 105, 76)
                 if target_id == "boss3":
                     color = BRASS
-                self.line(self._map_node_x(source), source.y - scroll_y,
-                          self._map_node_x(target), target.y - scroll_y, color)
+                self.line(self._map_node_x(source) + map_offset_x, source.y - scroll_y,
+                          self._map_node_x(target) + map_offset_x, target.y - scroll_y, color)
             for node in floor_map.nodes.values():
-                self._draw_map_node(node, scroll_y)
+                self._draw_map_node(node, scroll_y, map_offset_x)
         finally:
             p2d.SDL_RenderSetClipRect(renderer, None)
         if floor_map.floor_number == 3:
-            self._draw_scroll_top_rod(self.map_scroll_floor3, self.map_viewport[3] - inset)
+            if map_offset_x:
+                p2d.SDL_RenderSetClipRect(renderer, strip)
+            try:
+                self._draw_scroll_top_rod(self.map_scroll_floor3, self.map_viewport[3] - inset, map_offset_x)
+            finally:
+                if map_offset_x:
+                    p2d.SDL_RenderSetClipRect(renderer, None)
         self._draw_route_panel(character_id, party, floor_map.floor_number)
         if interactive and self.map_is_open(floor_map):
             self._draw_map_scrollbar(floor_map, scroll_y)
@@ -226,11 +245,11 @@ class CampaignScreen(BattleScreen):
         if present:
             p2d.update_canvas()
 
-    def _draw_boss_region(self, boss_y: int) -> None:
+    def _draw_boss_region(self, boss_y: int, map_offset_x: int = 0) -> None:
         left, bottom, right, top = self.map_viewport
         # Overlap the paper's top crop even at the highest jagged points.
-        left += 68
-        right -= 68
+        left += 68 + map_offset_x
+        right += map_offset_x - 68
         lower_edge = boss_y - BOSS_TEAR_OFFSET - BOSS_TEAR_OVERLAP
         if lower_edge - 24 >= top:
             return
@@ -315,10 +334,13 @@ class CampaignScreen(BattleScreen):
         height = self.map_viewport[3] - self.map_viewport[1]
         return round((height - 4) / 2 * eased)
 
-    def _draw_scroll_paper(self, scroll_y: int, maximum: int, inset: int, floor_map: FloorOne | FloorTwo) -> None:
+    def _draw_scroll_paper(
+        self, scroll_y: int, maximum: int, inset: int,
+        floor_map: FloorOne | FloorTwo, map_offset_x: int = 0,
+    ) -> None:
         left, bottom, right, top = self.map_viewport
         scroll_image = self.map_scroll_floor3 if floor_map.floor_number == 3 else self.map_scroll
-        x = round((left + right) / 2 * SCALE_X)
+        x = round(((left + right) / 2 + map_offset_x) * SCALE_X)
         width = round((right - left - 24) * SCALE_X)
         height = top - bottom
         # Bottom-origin source rows for the exposed paper between the two rolls.
@@ -345,13 +367,15 @@ class CampaignScreen(BattleScreen):
                 round((dst_y + dst_h / 2) * SCALE_Y), width, round(dst_h * SCALE_Y),
             )
         if floor_map.floor_number != 3:
-            self._draw_scroll_top_rod(scroll_image, top - inset)
+            self._draw_scroll_top_rod(scroll_image, top - inset, map_offset_x)
 
-    def _draw_scroll_top_rod(self, scroll_image: p2d.Image, bottom_y: int) -> None:
+    def _draw_scroll_top_rod(
+        self, scroll_image: p2d.Image, bottom_y: int, map_offset_x: int = 0,
+    ) -> None:
         left, _, right, _ = self.map_viewport
         scroll_image.clip_draw(
             0, 1396, scroll_image.w, 1474 - 1396,
-            round((left + right) / 2 * SCALE_X), round((bottom_y + 21) * SCALE_Y),
+            round(((left + right) / 2 + map_offset_x) * SCALE_X), round((bottom_y + 21) * SCALE_Y),
             round((right - left - 24) * SCALE_X), round(42 * SCALE_Y),
         )
 
@@ -408,8 +432,8 @@ class CampaignScreen(BattleScreen):
         fraction = (node.x - MAP_LAYOUT_LEFT) / (MAP_LAYOUT_RIGHT - MAP_LAYOUT_LEFT)
         return round(left + fraction * (right - left))
 
-    def _draw_map_node(self, node: MapNode, scroll_y: int) -> None:
-        x, y = self._map_node_x(node), node.y - scroll_y
+    def _draw_map_node(self, node: MapNode, scroll_y: int, map_offset_x: int = 0) -> None:
+        x, y = self._map_node_x(node) + map_offset_x, node.y - scroll_y
         bottom = max(self.map_viewport[1], y - MAP_NODE_HALF_HEIGHT)
         top = min(self.map_viewport[3], y + MAP_NODE_HALF_HEIGHT)
         if bottom >= top:

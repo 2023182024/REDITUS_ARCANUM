@@ -17,7 +17,7 @@ from cards import (
     available_ultimate_cards, common_card, enemy_skills, normal_card_count,
     player_reward_card, starter_deck,
 )
-from campaign_ui import MAP_UNROLL_SECONDS, CampaignScreen, MapPan
+from campaign_ui import MAP_SCROLL_SWAP_SECONDS, MAP_UNROLL_SECONDS, CampaignScreen, MapPan
 from loading_screen import LoadingScreen
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
@@ -839,6 +839,8 @@ def main() -> None:
                 and floor_transition_started_at is not None and selected_character_id
             ):
                 elapsed = now - floor_transition_started_at
+                slide_distance = screen.map_viewport[2] - screen.map_viewport[0] + 80
+                folded_inset = screen.map_fold_inset(1)
                 if elapsed < MAP_UNROLL_SECONDS:
                     screen.draw_map(
                         floor_map, selected_character_id, decks=campaign_decks,
@@ -847,22 +849,43 @@ def main() -> None:
                         unroll_inset=screen.map_fold_inset(elapsed / MAP_UNROLL_SECONDS),
                         interactive=False,
                     )
+                elif elapsed < MAP_UNROLL_SECONDS + MAP_SCROLL_SWAP_SECONDS:
+                    progress = (elapsed - MAP_UNROLL_SECONDS) / MAP_SCROLL_SWAP_SECONDS
+                    eased = progress * progress * (3 - 2 * progress)
+                    screen.draw_map(
+                        floor_map, selected_character_id, decks=campaign_decks,
+                        coins=coins, party=campaign_roster, relic_ids=relic_ids,
+                        scroll_y=screen.max_map_scroll(floor_map),
+                        unroll_inset=folded_inset,
+                        map_offset_x=-round(slide_distance * eased), interactive=False,
+                    )
                 else:
                     if floor_map is not floor_transition_target:
                         floor_map = floor_transition_target
                         map_scroll_y = 0
                         fully_restore_party(campaign_roster)
-                    screen.draw_map(
-                        floor_map, selected_character_id, decks=campaign_decks,
-                        coins=coins, party=campaign_roster, relic_ids=relic_ids,
-                        scroll_y=0, interactive=False,
-                    )
-                    if screen.map_is_open(floor_map):
-                        mode = "map"
-                        map_notice = f"{floor_map.floor_title}에 진입했습니다."
-                        map_notice_until = now + 4.0
-                        floor_transition_target = None
-                        floor_transition_started_at = None
+                    arrival_elapsed = elapsed - MAP_UNROLL_SECONDS - MAP_SCROLL_SWAP_SECONDS
+                    if arrival_elapsed < MAP_SCROLL_SWAP_SECONDS:
+                        progress = arrival_elapsed / MAP_SCROLL_SWAP_SECONDS
+                        eased = progress * progress * (3 - 2 * progress)
+                        screen.draw_map(
+                            floor_map, selected_character_id, decks=campaign_decks,
+                            coins=coins, party=campaign_roster, relic_ids=relic_ids,
+                            scroll_y=0, unroll_inset=folded_inset,
+                            map_offset_x=round(slide_distance * (1 - eased)), interactive=False,
+                        )
+                    else:
+                        screen.draw_map(
+                            floor_map, selected_character_id, decks=campaign_decks,
+                            coins=coins, party=campaign_roster, relic_ids=relic_ids,
+                            scroll_y=0, interactive=False,
+                        )
+                        if screen.map_is_open(floor_map):
+                            mode = "map"
+                            map_notice = f"{floor_map.floor_title}에 진입했습니다."
+                            map_notice_until = now + 4.0
+                            floor_transition_target = None
+                            floor_transition_started_at = None
             elif mode == "map" and floor_map and selected_character_id:
                 screen.draw_map(
                     floor_map,
