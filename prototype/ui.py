@@ -94,6 +94,7 @@ CARD_HOVER_SCALE = 0.10
 CARD_HOVER_LIFT = 17
 CARD_BACKGROUND_INSET = 10
 CARD_FOCUS_PADDING = 4
+ULTIMATE_HALO_INNER_SIZE = (240, 340)
 CARD_TARGET_CENTER = (720, 480)
 FINAL_BOSS_CARD_TARGET_CENTER = (CARD_TARGET_CENTER[0] + FINAL_BOSS_CARD_SHIFT_X, CARD_TARGET_CENTER[1])
 CARD_TARGET_SCALE = 1.08
@@ -364,6 +365,9 @@ class BattleScreen:
         }
         self.card_frames["enemy"] = p2d.load_image(
             str(asset_root / "images" / "card_frames" / "reditus_card_frame_enemy.png")
+        )
+        self.ultimate_card_halo = p2d.load_image(
+            str(asset_root / "images" / "card_frames" / "ultimate_halo.png")
         )
         self.card_illustrations = {
             (character_id, card_name): p2d.load_image(
@@ -790,17 +794,12 @@ class BattleScreen:
     ) -> None:
         if not card.ultimate_owner_id:
             return
-        frame = self.card_frames[card.ultimate_owner_id]
-        spread = max(4, round(min(width, height) * 0.045))
-        try:
-            for radius, opacity in ((2, 0.09), (1, 0.20)):
-                frame.opacify(opacity)
-                self.image(
-                    frame, center_x, center_y,
-                    width + 2 * radius * spread, height + 2 * radius * spread,
-                )
-        finally:
-            frame.opacify(1.0)
+        halo = self.ultimate_card_halo
+        self.image(
+            halo, center_x, center_y,
+            round(width * halo.w / ULTIMATE_HALO_INNER_SIZE[0]),
+            round(height * halo.h / ULTIMATE_HALO_INNER_SIZE[1]),
+        )
 
     def _draw_skill_card_face(
         self,
