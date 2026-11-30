@@ -323,6 +323,7 @@ class BattleScreen:
         self.qliphoth_core = p2d.load_image(str(final_swan_art / "qliphoth_core.png"))
         self.final_core_glow = p2d.load_image(str(asset_root / "images" / "effects" / "final_core_glow.png"))
         self.final_dark_boom = p2d.load_image(str(asset_root / "images" / "effects" / "boom_dark.png"))
+        self.final_support_pillar = p2d.load_image(str(asset_root / "images" / "effects" / "final_support_transform_pillar.png"))
         if loading_progress:
             loading_progress(0.59, "최종 보스 이미지 준비 중")
         for character_id in "ABCD":
@@ -1015,6 +1016,7 @@ class BattleScreen:
             enemies = []
         for enemy in enemies:
             self._draw_enemy(enemy, battle, now)
+        self._draw_final_support_transform(battle, now)
         if battle.active:
             active_hero = next(
                 (hero for hero in battle.party if hero.unit_id == battle.active.unit_id),
@@ -1407,6 +1409,43 @@ class BattleScreen:
             self.qliphoth_core.opacify(1.0)
         self.qliphoth_core.draw(pose.x, body_y, body_width, body_height)
         draw_wing(self.qliphoth_right_wing, 1058, 550, right_scale, right_angle, right_height)
+
+    def _draw_final_support_transform(self, battle: Battle, now: float) -> None:
+        if not battle.final_boss or battle.phase not in ("boss_revival", "boss_roar"):
+            return
+        elapsed = max(0.0, now - battle.final_boss.started_at)
+        if battle.phase == "boss_revival":
+            progress = min(1.0, max(0.0, (elapsed - 0.12) / 0.48))
+            opacity = progress * progress * (3 - 2 * progress)
+            width = 760 * (0.80 + 0.20 * progress)
+            height = 620 * (0.72 + 0.28 * progress)
+            drop = (1 - progress) * 190
+            unit_ids = (SERPENT_ID, BLADE_ID)
+        else:
+            progress = min(1.0, elapsed / 1.05)
+            opacity = 1 - progress * progress * (3 - 2 * progress)
+            width = 760 * (1 + 0.08 * progress)
+            height = 620 * (1 + 0.08 * progress)
+            drop = 0
+            unit_ids = (SERPENT_ID, BASILEUS_ID, BLADE_ID)
+        if opacity <= 0:
+            return
+
+        pillar = self.final_support_pillar
+        pillar.opacify(opacity)
+        try:
+            for unit_id in unit_ids:
+                unit = next((enemy for enemy in battle.enemies if enemy.unit_id == unit_id), None)
+                if unit is None:
+                    continue
+                x, y = self._enemy_position(battle, unit)
+                sprite = self._formation_sprite(battle, unit)
+                foot = y - sprite.foot_offset
+                # Keep the dedicated column's base at the unit's floor position,
+                # even if the first-phase sprite has already collapsed.
+                self.image(pillar, x, round(foot + drop + height / 2), round(width), round(height))
+        finally:
+            pillar.opacify(1.0)
 
     def _draw_final_boss_death(
         self, battle: Battle, now: float, x: int, foot_y: int, sprite: EnemySprite,
