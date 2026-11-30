@@ -1014,6 +1014,10 @@ class BattleScreen:
             enemies = enemies[1:] + enemies[:1]
         if battle.phase == "boss_final_clear":
             enemies = []
+        elif battle.phase == "boss_roar" and battle.final_boss and (
+            now - battle.final_boss.started_at < ROAR_BACKGROUND_START_FRAME / ROAR_FPS
+        ):
+            enemies = [battle.final_boss.boss, *battle.final_boss.phase_one_supports]
         for enemy in enemies:
             self._draw_enemy(enemy, battle, now)
         self._draw_final_support_transform(battle, now)
@@ -1411,30 +1415,22 @@ class BattleScreen:
         draw_wing(self.qliphoth_right_wing, 1058, 550, right_scale, right_angle, right_height)
 
     def _draw_final_support_transform(self, battle: Battle, now: float) -> None:
-        if not battle.final_boss or battle.phase not in ("boss_revival", "boss_roar"):
+        if not battle.final_boss or battle.phase != "boss_roar":
             return
-        elapsed = max(0.0, now - battle.final_boss.started_at)
-        if battle.phase == "boss_revival":
-            progress = min(1.0, max(0.0, (elapsed - 0.12) / 0.48))
-            opacity = progress * progress * (3 - 2 * progress)
-            width = 760 * (0.80 + 0.20 * progress)
-            height = 620 * (0.72 + 0.28 * progress)
-            drop = (1 - progress) * 190
-            unit_ids = (SERPENT_ID, BLADE_ID)
-        else:
-            progress = min(1.0, elapsed / 1.05)
-            opacity = 1 - progress * progress * (3 - 2 * progress)
-            width = 760 * (1 + 0.08 * progress)
-            height = 620 * (1 + 0.08 * progress)
-            drop = 0
-            unit_ids = (SERPENT_ID, BASILEUS_ID, BLADE_ID)
+        elapsed = now - battle.final_boss.started_at - ROAR_BACKGROUND_START_FRAME / ROAR_FPS
+        if elapsed < 0:
+            return
+        fade = min(1.0, max(0.0, (elapsed - 0.24) / 0.86))
+        opacity = 1 - fade * fade * (3 - 2 * fade)
         if opacity <= 0:
             return
+        width = 1750
+        height = 620
 
         pillar = self.final_support_pillar
         pillar.opacify(opacity)
         try:
-            for unit_id in unit_ids:
+            for unit_id in (SERPENT_ID, BASILEUS_ID, BLADE_ID):
                 unit = next((enemy for enemy in battle.enemies if enemy.unit_id == unit_id), None)
                 if unit is None:
                     continue
@@ -1443,7 +1439,7 @@ class BattleScreen:
                 foot = y - sprite.foot_offset
                 # Keep the dedicated column's base at the unit's floor position,
                 # even if the first-phase sprite has already collapsed.
-                self.image(pillar, x, round(foot + drop + height / 2), round(width), round(height))
+                self.image(pillar, x, round(foot + height / 2), width, height)
         finally:
             pillar.opacify(1.0)
 

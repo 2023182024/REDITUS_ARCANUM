@@ -126,6 +126,7 @@ class FinalBoss:
         self.boss_hand: list[SkillCard] = []
         self.boss_deck: list[SkillCard] = []
         self.enemies = self._make_enemies()
+        self.phase_one_supports: list[Enemy] = []
 
     @property
     def boss(self) -> Enemy:
@@ -161,6 +162,7 @@ class FinalBoss:
         return enemies
 
     def start_second_stage(self, next_round: int) -> list[Enemy]:
+        self.phase_one_supports = self.enemies[1:].copy()
         self.stage = 2
         self.first_round = next_round
         self.basileus_spawn_round = next_round

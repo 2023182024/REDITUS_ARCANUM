@@ -8,11 +8,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from battle import Battle
-from final_boss import ENCOUNTER_ID, FINAL_DEATH_DURATION
+from final_boss import ENCOUNTER_ID, FINAL_DEATH_DURATION, FinalBoss
 from progress import final_clear_unlocked, record_final_clear
 
 
 class FinalClearTest(unittest.TestCase):
+    def test_second_phase_keeps_first_phase_supports_for_transition(self):
+        boss = FinalBoss()
+        old_supports = boss.enemies[1:].copy()
+        old_supports[1].hp = 0
+        old_supports[1].alive = False
+        boss.start_second_stage(3)
+        self.assertEqual(boss.phase_one_supports, old_supports)
+        self.assertIs(boss.phase_one_supports[1], old_supports[1])
+        self.assertFalse(boss.phase_one_supports[1].alive)
+        self.assertTrue(all(support.alive for support in boss.enemies[1:]))
+
     def test_second_phase_defeat_waits_for_animation_and_confirmation(self):
         battle = Battle(["A"], ENCOUNTER_ID)
         battle.round = 2
