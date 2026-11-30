@@ -1345,22 +1345,30 @@ class BattleScreen:
         body_height = round(pose.height * (1 + 0.014 * wing_crest))
         body_y = pose.y + round(3 * wing_crest)
         wing_angle = math.radians(4) * wing_crest
+        # Foreshorten the front wing as it folds inward so it passes below the core.
+        right_fold = max(0.0, -right_scale)
+        fold_ease = min(1.0, right_fold / 0.35)
+        fold_ease = fold_ease * fold_ease * (3 - 2 * fold_ease)
+        right_angle = wing_angle + math.radians(10) * fold_ease
+        right_height = 1 - fold_ease * (0.60 - 0.16 * right_fold * right_fold)
 
         def draw_wing(
             image: p2d.Image, pivot_x: int, pivot_y: int,
-            horizontal_scale: float, angle: float,
+            horizontal_scale: float, angle: float, vertical_scale: float = 1.0,
         ) -> None:
             width = max(1, round(body_width * abs(horizontal_scale)))
+            height = max(1, round(body_height * vertical_scale))
             signed_width = width if horizontal_scale >= 0 else -width
             offset_x = (pivot_x - source_width / 2) * signed_width / source_width
-            offset_y = (image.h / 2 - pivot_y) * body_height / image.h
+            pivot_y_ratio = (image.h / 2 - pivot_y) / image.h
+            offset_y = pivot_y_ratio * height
             hinge_x = pose.x + (pivot_x - source_width / 2) * body_width / source_width
-            hinge_y = body_y + (image.h / 2 - pivot_y) * body_height / image.h
+            hinge_y = body_y + pivot_y_ratio * body_height
             center_x = hinge_x - (offset_x * math.cos(angle) - offset_y * math.sin(angle))
             center_y = hinge_y - (offset_x * math.sin(angle) + offset_y * math.cos(angle))
             image.composite_draw(
                 angle, "h" if horizontal_scale < 0 else "",
-                round(center_x), round(center_y), width, body_height,
+                round(center_x), round(center_y), width, height,
             )
 
         # Screen-left wing stays behind the body; screen-right wing passes in front.
@@ -1374,7 +1382,7 @@ class BattleScreen:
         finally:
             self.qliphoth_core.opacify(1.0)
         self.qliphoth_core.draw(pose.x, body_y, body_width, body_height)
-        draw_wing(self.qliphoth_right_wing, 1058, 550, right_scale, wing_angle)
+        draw_wing(self.qliphoth_right_wing, 1058, 550, right_scale, right_angle, right_height)
 
     def _draw_boss_transition(self, battle: Battle, now: float, x: int, foot: int, sprite: EnemySprite) -> bool:
         boss = battle.final_boss
