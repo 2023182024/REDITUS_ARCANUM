@@ -12,6 +12,7 @@ from final_boss import (
     REVIVAL_DURATION, ROAR_FPS, ROAR_FRAMES, SPLASH, SUPPORT_EFFECTS, FinalBoss,
 )
 from status_effects import StatusEffect
+from traits import LUMIEL_TARGET_WEIGHT, NEIRA_NEXT_ROUND_ATTACK_BONUS, NEIRA_TARGET_WEIGHT
 from units import Combatant, Enemy, PlayerCharacter, create_enemies, create_party
 
 
@@ -99,6 +100,9 @@ class Battle:
                 hero.draw_opening_hand()
                 hero.alive = hero.hp > 0
                 hero.clear_battle_effects()
+        for hero in self.party:
+            if "karmina_start_stack" in hero.bonus_traits:
+                hero.perfect_stacks = 1
         self.final_boss = FinalBoss() if encounter_id == ENCOUNTER_ID else None
         self.enemies = self.final_boss.enemies if self.final_boss else create_enemies(encounter_id)
         self.round = 1
@@ -157,6 +161,10 @@ class Battle:
         self.time_shard_used_ids: set[str] = set()
         self.next_attack_bonus_pct: dict[str, float] = {}
         self.used_ultimate_ids: set[str] = set()
+        self.damaged_this_round: set[str] = set()
+        self.neira_attack_bonus_round = 0
+        self.neira_draw_round = 0
+        self.karmina_third_stack_used = False
         self.ultimate_perfect_until: dict[str, int] = {}
         self.ultimate_evasion_until: dict[str, int] = {}
         self.pending_onslaught_ids: set[str] = set()
@@ -201,7 +209,7 @@ class Battle:
     def _has_relic(self, relic_id: str) -> bool:
         return relic_id in self.relic_ids
 
-    def _queue_extra_action(self, hero: PlayerCharacter) -> None:
+    def _queue_extra_action(self, hero: PlayerCharacter, source: str = "유물 효과") -> None:
         if not self.order or self.order_index >= len(self.order):
             self.pending_extra_actions.append(hero)
         else:
@@ -210,7 +218,17 @@ class Battle:
                 self.order_index + 1,
                 TurnEntry(hero, original.die, original.speed),
             )
-        self._note(f"{hero.name} · 유물 효과로 추가 행동을 얻었습니다.")
+        self._note(f"{hero.name} · {source}로 추가 행동을 얻었습니다.")
+
+    def _check_karmina_third_stack(self, hero: PlayerCharacter) -> None:
+        if (
+            hero.unit_id == "D" and "karmina_third_stack" in hero.bonus_traits
+            and hero.perfect_stacks >= 3 and not self.karmina_third_stack_used
+        ):
+            self.karmina_third_stack_used = True
+            drawn = hero.draw(1)
+            self._queue_extra_action(hero, "삼중 절정")
+            self._note(f"삼중 절정 · {hero.name} 카드 {drawn}장 드로우")
 
     def _receive_hit(
         self, target: Combatant, damage: float, *, guardable: bool = True,
@@ -226,7 +244,11 @@ class Battle:
             damage *= 1 - guard[1]
         if boss and not fixed:
             damage *= boss.damage_scale(target, self.round)
+        if isinstance(target, PlayerCharacter) and "adeline_armor" in target.bonus_traits:
+            damage *= 0.90
         amount = target.receive_hit(damage, fixed=fixed)
+        if isinstance(target, PlayerCharacter) and target.hp < previous_hp:
+            self.damaged_this_round.add(target.unit_id)
         if (
             boss and target is boss.boss and attacker and attacker.side == "player"
             and attacker.alive and boss.active("swan_golachab", self.round) and previous_hp
@@ -306,6 +328,14 @@ class Battle:
         if isinstance(unit, PlayerCharacter) and unit.unit_id == "D":
             stack_rate = 0.18 if using_card and self.selected_card.effect_key == "karmina_karma" else 0.12
             stack_scale += unit.perfect_stacks * stack_rate
+        if isinstance(unit, PlayerCharacter):
+            if unit.unit_id != "A" and any(
+                ally.alive and ally.unit_id == "A" and "adeline_aura" in ally.bonus_traits
+                for ally in self.party
+            ):
+                stack_scale *= 1.05
+            if unit.unit_id == "B" and self.neira_attack_bonus_round == self.round:
+                stack_scale *= 1 + NEIRA_NEXT_ROUND_ATTACK_BONUS
         boss_scale = self.final_boss.attack_scale(unit, self.round) if self.final_boss else 1.0
         return unit.attack * weak_scale * stack_scale * boss_scale
 
@@ -414,6 +444,11 @@ class Battle:
                 self.active = actor
                 self.phase = "player"
                 self.selected_card = None
+                if "lumiel_hand_heal" in actor.bonus_traits:
+                    recovery = len(actor.hand)
+                    for ally in self.living_party:
+                        ally.hp = min(ally.max_hp, ally.hp + recovery)
+                    self._note(f"손패의 축복 · 모든 아군 체력 {recovery} 회복")
                 self._note(f"{actor.name}의 차례입니다. 카드를 고르거나 휴식하세요.")
                 return
             if (
@@ -450,6 +485,13 @@ class Battle:
                 self._note(f"{unit.name} · {label} 효과가 해제되었습니다.")
         for hero in self.party:
             hero.rested = False
+        neira = next((hero for hero in self.party if hero.unit_id == "B"), None)
+        if neira and neira.alive and "neira_unhit" in neira.bonus_traits and "B" not in self.damaged_this_round:
+            self.neira_attack_bonus_round = self.round + 1
+            self._note("무흠의 반격 · 네이라의 다음 턴 공격력 +10%")
+        else:
+            self.neira_attack_bonus_round = 0
+        self.damaged_this_round.clear()
         self.fresh_taunt_ids.clear()
 
     def promotion_turns_left(self, pawn: Enemy) -> int:
@@ -477,9 +519,9 @@ class Battle:
         rested = [hero for hero in targets if hero.rested]
         active_targets = [hero for hero in targets if not hero.rested]
         if rested and active_targets and self.rng.random() < 0.72:
-            target = self.rng.choice(active_targets)
+            target = self._weighted_enemy_target(active_targets)
         else:
-            target = self.rng.choice(targets)
+            target = self._weighted_enemy_target(targets)
         if self.final_boss:
             skill = self.final_boss.choose(self, enemy, self.order[self.order_index].forced_card)
             if skill is None:
@@ -528,6 +570,15 @@ class Battle:
         self._note(f"{enemy.name} · {skill.name} 공개 · {target.name} 대상")
         return True
 
+    def _weighted_enemy_target(self, targets: list[PlayerCharacter]) -> PlayerCharacter:
+        weights = [
+            NEIRA_TARGET_WEIGHT if "neira_aggro" in hero.bonus_traits
+            else LUMIEL_TARGET_WEIGHT if "lumiel_hidden" in hero.bonus_traits
+            else 1.0
+            for hero in targets
+        ]
+        return self.rng.choices(targets, weights=weights, k=1)[0]
+
     def begin_attack(self, hero: PlayerCharacter, card: SkillCard, target: Enemy) -> None:
         if self.phase != "player" or hero is not self.active:
             return
@@ -542,6 +593,7 @@ class Battle:
         if hero.unit_id in self.pending_onslaught_ids:
             self.pending_onslaught_ids.remove(hero.unit_id)
             hero.perfect_stacks += 5
+            self._check_karmina_third_stack(hero)
             self._note(f"{hero.name} · 몰아칠 준비: PERFECT 중첩 5회 획득")
         now = time.monotonic()
         self.timing_start = now
@@ -622,7 +674,8 @@ class Battle:
             self.ultimate_evasion_until[hero.unit_id] = self.round + 1
         elif card.effect_key == "ultimate_revival":
             ally = fallen[0]
-            ally.hp = max(1, round(ally.max_hp * 0.5))
+            revival_ratio = 1.0 if "lumiel_healing" in hero.bonus_traits else 0.5
+            ally.hp = max(1, round(ally.max_hp * revival_ratio))
             ally.alive = True
             ally.clear_battle_effects()
             self._note(f"{ally.name} · 체력 {ally.hp}/{ally.max_hp}로 부활")
@@ -791,7 +844,10 @@ class Battle:
         elif key == "immunity":
             source.statuses.apply("immunity", hits=1)
         elif key == "life_harvest" and source.alive and hp_damage:
-            source.hp = min(source.max_hp, source.hp + round(hp_damage / 2))
+            recovery = round(hp_damage / 2)
+            if isinstance(source, PlayerCharacter) and "lumiel_healing" in source.bonus_traits:
+                recovery *= 2
+            source.hp = min(source.max_hp, source.hp + recovery)
         elif key == "lose_cards":
             for opponent in (self.living_enemies if source.side == "player" else self.living_party):
                 self._lose_cards(opponent, 1)
@@ -838,6 +894,8 @@ class Battle:
             * multiplier
             * (1 + relic_bonus_pct + self.attack_internal_bonus)
         )
+        if quality == "PERFECT" and "adeline_perfect" in hero.bonus_traits:
+            damage += 10
         target_was_alive = target.alive
         previous_hp = target.hp
         dealt = self._receive_hit(target, damage, attacker=hero)
@@ -854,9 +912,9 @@ class Battle:
             stun_blocked = not target.statuses.apply("stun", 1)
         stun_blocked |= self._apply_card_effect(hero, target, card, quality, min(dealt, previous_hp))
         if card.effect_key == "lumiel_heal" and quality in ("GOOD", "PERFECT"):
-            self._heal_lowest_party_member(round(dealt * 0.40))
+            self._heal_lowest_party_member(round(dealt * 0.40), source=hero)
         if card.effect_key == "first_aid":
-            self._heal_lowest_party_member(round(min(dealt, previous_hp) * 0.50), "응급 처치")
+            self._heal_lowest_party_member(round(min(dealt, previous_hp) * 0.50), "응급 처치", hero)
         if card.effect_key == "lumiel_guard":
             for ally in self.living_party:
                 if ally is not hero:
@@ -871,7 +929,8 @@ class Battle:
         if hero.unit_id == "D":
             if quality == "PERFECT":
                 hero.perfect_stacks += 1
-            else:
+                self._check_karmina_third_stack(hero)
+            elif quality != "GOOD" or "karmina_keep_stack" not in hero.bonus_traits:
                 hero.perfect_stacks = 0
         extras = self._apply_splash(hero, target, dealt, card)
         self._show_result(quality, target, dealt, extras, stun_blocked=stun_blocked)
@@ -927,9 +986,13 @@ class Battle:
         self.result_after = "actor"
         self.result_until = time.monotonic() + 0.9
 
-    def _heal_lowest_party_member(self, amount: int, source_name: str = "치유의 파동") -> None:
+    def _heal_lowest_party_member(
+        self, amount: int, source_name: str = "치유의 파동", source: PlayerCharacter | None = None,
+    ) -> None:
         if amount <= 0 or not self.living_party:
             return
+        if source and "lumiel_healing" in source.bonus_traits:
+            amount *= 2
         target = min(self.living_party, key=lambda member: member.hp)
         healed = min(amount, target.max_hp - target.hp)
         if healed > 0:
@@ -962,6 +1025,10 @@ class Battle:
             and (quality == "PERFECT" or quality == "GOOD" and self.round <= self.ultimate_evasion_until.get("B", 0))
             and key != "swan_veils"
         )
+        if neira_evasion and quality == "PERFECT" and "neira_draw" in target.bonus_traits and self.neira_draw_round != self.round:
+            self.neira_draw_round = self.round
+            drawn = target.draw(1)
+            self._note(f"틈새 포착 · {target.name} 카드 {drawn}장 드로우")
         if quality in ("GOOD", "PERFECT"):
             effect_key = "avoid" if neira_evasion else "guard"
             self.defense_effect = DefenseEffectState(target.unit_id, effect_key, time.monotonic())

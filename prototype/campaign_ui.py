@@ -13,6 +13,7 @@ from campaign_economy import SKIP_CARD_REWARD_COINS, ShopOffer, revive_hp, shop_
 from cards import MAX_DECK_SIZE, PLAYER_CARD_DAMAGE_SCALE, SkillCard, normal_card_count, starter_deck
 from noticeboard import Noticeboard
 from relics import MAX_RELICS, RELIC_BY_ID
+from traits import TRAITS_BY_CHARACTER, Trait
 from units import PlayerCharacter, character_info
 from ui import (
     ALLY_FACE_CROPS, BattleScreen, BLUE, CARD_W, CORAL, DESIGN_HEIGHT, DESIGN_WIDTH, GOLD, HEIGHT,
@@ -111,6 +112,7 @@ class CampaignScreen(BattleScreen):
         self.level_up_stat_rects: dict[str, tuple[int, int, int, int]] = {}
         self.level_up_spin_rect = (560, 250, 880, 330)
         self.level_up_result_confirm_rect = (460, 145, 980, 245)
+        self.trait_choice_rects: list[tuple[int, int, int, int]] = []
         self.relic_replace_rects: list[tuple[int, int, int, int]] = []
         self.relic_replace_cancel_rect = (580, 155, 860, 220)
         self.map_restart_rect = (50, 868, 202, 910)
@@ -223,6 +225,7 @@ class CampaignScreen(BattleScreen):
             self._draw_deck_preview(
                 self.deck_preview_character_id,
                 decks.get(self.deck_preview_character_id) if decks else None,
+                next((hero for hero in party or [] if hero.unit_id == self.deck_preview_character_id), None),
             )
         elif interactive:
             self._draw_keyword_tooltip()
@@ -287,6 +290,8 @@ class CampaignScreen(BattleScreen):
                 self.text(info_x, rect[1] + 111, hp_text, 12, TEXT)
                 self._bar(info_x, rect[1] + 93, 82, 5, hero.hp / hero.max_hp if hero else 1.0, (180, 91, 72))
                 self.text(info_x, rect[1] + 76, f"ATK {attack} · SPD {speed}", 12, (216, 193, 166))
+                if hero and hero.bonus_traits:
+                    self.text(info_x, rect[1] + 51, f"추가 특성 {len(hero.bonus_traits)}/3", 10, MINT)
                 self.text(info_x, rect[1] + 20, "클릭하여 덱 보기", 9, GOLD)
             else:
                 self.rect(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], BRASS, filled=False)
@@ -457,12 +462,18 @@ class CampaignScreen(BattleScreen):
         status = {"available": "진행 가능", "cleared": "완료", "locked": "잠김"}[state]
         self.text(x, y - 40, f"{node.title} · {status}", 14, SEPIA, centered=True)
 
-    def _draw_deck_preview(self, character_id: str, deck_cards: list[SkillCard] | None) -> None:
+    def _draw_deck_preview(
+        self, character_id: str, deck_cards: list[SkillCard] | None,
+        hero: PlayerCharacter | None = None,
+    ) -> None:
         data = character_info(character_id)
         cards = deck_cards if deck_cards is not None else starter_deck(character_id)
         self.panel(330, 160, 1080, 640, (18, 24, 37), GOLD)
         self.text(870, 756, f"{data['name']} · 스킬 덱", 25, data["accent"], centered=True)
         self.text(870, 720, f"일반 카드 {normal_card_count(cards)}/{MAX_DECK_SIZE} · 궁극 {len(cards) - normal_card_count(cards)}", 13, MUTED, centered=True)
+        if hero and hero.bonus_traits:
+            names = [trait.name for trait in TRAITS_BY_CHARACTER[character_id] if trait.key in hero.bonus_traits]
+            self.text(870, 692, "추가 특성 · " + " · ".join(names), 13, MINT, centered=True)
         close = self.deck_preview_close_rect
         self.panel(close[0], close[1], close[2] - close[0], close[3] - close[1], PANEL_LIGHT, GOLD)
         self.text((close[0] + close[2]) / 2, (close[1] + close[3]) / 2, "닫기", 13, GOLD, centered=True)
@@ -1052,6 +1063,25 @@ class CampaignScreen(BattleScreen):
         self.text((rect[0] + rect[2]) / 2, rect[1] + 35, "확인", 20, GOLD, centered=True)
         p2d.update_canvas()
 
+    def draw_trait_choice(self, hero: PlayerCharacter, traits: tuple[Trait, ...], cursor: int) -> None:
+        self._clear_page()
+        self.panel(145, 130, 1150, 690, (20, 27, 41), GOLD)
+        self.text(720, 742, f"{hero.name.split(' · ')[0]} · Lv.{hero.level} 추가 특성", 29, GOLD, centered=True)
+        self.text(720, 697, "이번 강화에서 얻을 특성을 하나 선택하세요", 17, TEXT, centered=True)
+        self.trait_choice_rects.clear()
+        for index, trait in enumerate(traits):
+            left = 180 + index * 365
+            rect = (left, 280, left + 345, 630)
+            self.trait_choice_rects.append(rect)
+            highlighted = index == cursor or self._inside(*self.mouse_position, rect)
+            self.panel(left, 280, 345, 350, PANEL_LIGHT, GOLD if highlighted else LINE)
+            self.text(left + 172, 550, trait.name, 22, hero.accent, centered=True)
+            for line_index, line in enumerate(textwrap.wrap(trait.description, width=21)):
+                self.text(left + 172, 475 - line_index * 32, line, 16, TEXT, centered=True)
+            self.text(left + 172, 325, "선택", 15, GOLD if highlighted else MUTED, centered=True)
+        self.text(720, 208, "클릭 또는 ← → 이동 · Enter / Space 결정", 14, MUTED, centered=True)
+        p2d.update_canvas()
+
     def draw_relic_replacement(
         self, relic_ids: list[str], new_relic_id: str, coins: int, price: int,
         is_reward: bool = False,
@@ -1114,6 +1144,9 @@ class CampaignScreen(BattleScreen):
 
     def level_up_result_confirm_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.level_up_result_confirm_rect)
+
+    def trait_choice_at(self, x: int, y: int) -> int | None:
+        return next((index for index, rect in enumerate(self.trait_choice_rects) if self._inside(x, y, rect)), None)
 
     def relic_replace_at(self, x: int, y: int) -> int | None:
         for index, rect in enumerate(self.relic_replace_rects):

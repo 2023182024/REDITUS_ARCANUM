@@ -62,6 +62,7 @@ class PlayerCharacter(Combatant):
     hand: list[SkillCard] = field(default_factory=list)
     discard: list[SkillCard] = field(default_factory=list)
     perfect_stacks: int = 0
+    bonus_traits: set[str] = field(default_factory=set)
     level: int = 1
     level_bonus_pct: int = 0
     base_max_hp: int = 0

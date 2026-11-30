@@ -25,6 +25,7 @@ from loading_screen import LoadingScreen
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
 from shop import ShopSession
+from traits import TRAIT_LEVELS, available_traits
 from units import CHARACTER_DATA, PlayerCharacter, create_party, fully_restore_party
 from ui import HEIGHT, SCALE_X, SCALE_Y, WIDTH
 
@@ -91,6 +92,9 @@ def main() -> None:
         next_roll_at = 0.0
         level_up_roll_range = (1, 9)
         level_up_result: tuple[str, str, int, dict[str, int], dict[str, int]] | None = None
+        pending_trait_character_id: str | None = None
+        pending_trait_notice = ""
+        trait_choice_cursor = 0
         level_up_from_reward = False
         last_coin_reward = 0
         reward_coins_paid = False
@@ -100,7 +104,7 @@ def main() -> None:
         def reset_campaign() -> None:
             nonlocal departure_started_at, selected_character_id, floor_map, battle, active_node_id
             nonlocal map_scroll_y, map_notice, map_notice_until, coins, reward_coins_paid
-            nonlocal level_up_from_reward
+            nonlocal level_up_from_reward, pending_trait_character_id, pending_trait_notice
             screen.close_deck_preview()
             departure_started_at = None
             selected_character_id = None
@@ -117,6 +121,8 @@ def main() -> None:
             shop.reset()
             reward_coins_paid = False
             level_up_from_reward = False
+            pending_trait_character_id = None
+            pending_trait_notice = ""
 
         def handle_debug_shortcut(event) -> bool:
             """Temporary shortcut to the third-floor recovery node with a full party."""
@@ -419,7 +425,7 @@ def main() -> None:
 
         def finish_level_up(roll: int) -> None:
             nonlocal mode, level_up_character_id, level_up_stat, level_up_spinning
-            nonlocal level_up_roll_range, level_up_result
+            nonlocal level_up_roll_range, level_up_result, pending_trait_character_id
             hero = next(
                 (member for member in campaign_roster if member.unit_id == level_up_character_id),
                 None,
@@ -433,6 +439,10 @@ def main() -> None:
                     "speed": hero.speed,
                 }
                 hero.level_up(level_up_stat, roll)
+                pending_trait_character_id = (
+                    hero.unit_id if hero.level in TRAIT_LEVELS and available_traits(hero.unit_id, hero.bonus_traits)
+                    else None
+                )
                 stat_names = {"hp": "최대 체력", "attack": "공격력", "speed": "속도"}
                 after = {
                     "level": hero.level,
@@ -455,17 +465,41 @@ def main() -> None:
                 finish_level_up(displayed_roll)
 
         def confirm_level_up_result() -> None:
-            nonlocal level_up_result, mode, level_up_from_reward
+            nonlocal level_up_result, mode, pending_trait_notice, trait_choice_cursor
             if not level_up_result:
                 return
             _, stat_name, roll, _, _ = level_up_result
             level_up_result = None
+            pending_trait_notice = f"강화 완료 · {stat_name} +{roll}"
+            if pending_trait_character_id:
+                trait_choice_cursor = 0
+                mode = "trait_choice"
+                return
+            finish_level_up_flow()
+
+        def finish_level_up_flow() -> None:
+            nonlocal mode, level_up_from_reward, pending_trait_notice
             if level_up_from_reward:
                 level_up_from_reward = False
-                finish_map_reward(f"강화 완료 · {stat_name} +{roll}")
+                finish_map_reward(pending_trait_notice)
             else:
                 mode = "shop"
-                shop.notice = f"강화 완료 · {stat_name} +{roll}"
+                shop.notice = pending_trait_notice
+            pending_trait_notice = ""
+
+        def choose_trait(index: int) -> None:
+            nonlocal pending_trait_character_id, pending_trait_notice
+            hero = next((member for member in campaign_roster if member.unit_id == pending_trait_character_id), None)
+            if hero is None:
+                return
+            options = available_traits(hero.unit_id, hero.bonus_traits)
+            if not 0 <= index < len(options):
+                return
+            trait = options[index]
+            hero.bonus_traits.add(trait.key)
+            pending_trait_character_id = None
+            pending_trait_notice += f" · {trait.name} 획득"
+            finish_level_up_flow()
 
         while running:
             frame_start = time.monotonic()
@@ -509,6 +543,8 @@ def main() -> None:
                             pass
                         elif mode == "level_up_result":
                             pass
+                        elif mode == "trait_choice":
+                            pass
                         elif mode == "reward_upgrade_target":
                             pass
                         elif mode in ("select", "map", "complete"):
@@ -530,6 +566,14 @@ def main() -> None:
                         stop_level_up()
                     elif mode == "level_up_result" and event.key in (p2d.SDLK_RETURN, p2d.SDLK_SPACE):
                         confirm_level_up_result()
+                    elif mode == "trait_choice" and pending_trait_character_id:
+                        hero = next((member for member in campaign_roster if member.unit_id == pending_trait_character_id), None)
+                        if hero:
+                            count = len(available_traits(hero.unit_id, hero.bonus_traits))
+                            if event.key in (p2d.SDLK_LEFT, p2d.SDLK_RIGHT) and count:
+                                trait_choice_cursor = (trait_choice_cursor + (1 if event.key == p2d.SDLK_RIGHT else -1)) % count
+                            elif event.key in (p2d.SDLK_RETURN, p2d.SDLK_SPACE):
+                                choose_trait(trait_choice_cursor)
                 elif event.type == p2d.SDL_KEYUP and mode == "battle" and battle:
                     screen.handle_key_up(battle, event.key)
                 elif event.type == getattr(p2d, "SDL_MOUSEWHEEL", -1) and mode == "map" and floor_map:
@@ -561,6 +605,10 @@ def main() -> None:
                     elif mode == "reward_upgrade_target":
                         hover_index = screen.reward_character_at(x, y)
                         reward_character_cursor = hover_index if hover_index is not None else -1
+                    elif mode == "trait_choice":
+                        hover_index = screen.trait_choice_at(x, y)
+                        if hover_index is not None:
+                            trait_choice_cursor = hover_index
                     elif mode == "reward":
                         if reward_stage == "card":
                             hover_index = screen.reward_choice_at(x, y)
@@ -733,6 +781,10 @@ def main() -> None:
                             screen.level_up_result_confirm_clicked(x, y)
                         ):
                             confirm_level_up_result()
+                    elif mode == "trait_choice" and pending_trait_character_id:
+                        choice = screen.trait_choice_at(x, y)
+                        if choice is not None:
+                            choose_trait(choice)
                     elif mode == "shop":
                         if screen.shop_leave_clicked(x, y):
                             leave_shop()
@@ -931,6 +983,12 @@ def main() -> None:
             elif mode == "level_up_result" and level_up_result:
                 hero_name, stat_name, roll, before, after = level_up_result
                 screen.draw_level_up_result(hero_name, stat_name, roll, before, after)
+            elif mode == "trait_choice" and pending_trait_character_id:
+                hero = next((member for member in campaign_roster if member.unit_id == pending_trait_character_id), None)
+                if hero:
+                    screen.draw_trait_choice(
+                        hero, available_traits(hero.unit_id, hero.bonus_traits), trait_choice_cursor,
+                    )
             elif mode == "reward_upgrade_target":
                 screen.draw_reward_upgrade_target(
                     campaign_roster, reward_character_cursor,
