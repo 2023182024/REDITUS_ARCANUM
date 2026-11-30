@@ -150,13 +150,13 @@ def main() -> None:
             campaign_roster.extend(create_party(character_ids, campaign_decks))
             floor_map = FloorThree()
             floor_map.nodes["twins"].unlocked = False
-            floor_map.nodes["recovery"].unlocked = True
+            floor_map.nodes["old_reward"].unlocked = True
             _, bottom, _, top = screen.map_viewport
             map_scroll_y = min(
                 screen.max_map_scroll(floor_map),
                 max(0, floor_map.nodes["recovery"].y - (bottom + top) // 2),
             )
-            coins += 300
+            coins += 900
             map_notice = "디버그 모드 · 완전 회복 노드에서 시작"
             map_notice_until = time.monotonic() + 4.0
             mode = "map"
