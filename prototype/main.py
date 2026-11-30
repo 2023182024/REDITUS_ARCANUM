@@ -24,6 +24,7 @@ from campaign_ui import (
 from loading_screen import LoadingScreen
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
+from progress import final_clear_unlocked, record_final_clear
 from shop import ShopSession
 from traits import TRAIT_LEVELS, available_traits
 from units import CHARACTER_DATA, PlayerCharacter, create_party, fully_restore_party
@@ -47,6 +48,7 @@ def main() -> None:
             start_screen_image=loading_screen.background,
             loading_progress=loading_screen.draw,
         )
+        screen.title_cleared = final_clear_unlocked(project_root)
         screen.draw_title()
         mode = "title"
         offers: list[str] = []
@@ -60,6 +62,9 @@ def main() -> None:
         map_scroll_drag_offset = 0
         map_pan: MapPan | None = None
         battle: Battle | None = None
+        counted_battle: Battle | None = None
+        completed_turns = 0
+        final_clear_turns = 0
         active_node_id: str | None = None
         return_to_map_at: float | None = None
         defeat_return_at: float | None = None
@@ -105,6 +110,7 @@ def main() -> None:
             nonlocal departure_started_at, selected_character_id, floor_map, battle, active_node_id
             nonlocal map_scroll_y, map_notice, map_notice_until, coins, reward_coins_paid
             nonlocal level_up_from_reward, pending_trait_character_id, pending_trait_notice
+            nonlocal counted_battle, completed_turns, final_clear_turns
             screen.close_deck_preview()
             departure_started_at = None
             selected_character_id = None
@@ -123,6 +129,9 @@ def main() -> None:
             level_up_from_reward = False
             pending_trait_character_id = None
             pending_trait_notice = ""
+            counted_battle = None
+            completed_turns = 0
+            final_clear_turns = 0
 
         def handle_debug_shortcut(event) -> bool:
             """Temporary shortcut to the third-floor recovery node with a full party."""
@@ -545,6 +554,8 @@ def main() -> None:
                             pass
                         elif mode == "trait_choice":
                             pass
+                        elif mode == "final_credits":
+                            pass
                         elif mode == "reward_upgrade_target":
                             pass
                         elif mode in ("select", "map", "complete"):
@@ -696,8 +707,27 @@ def main() -> None:
                         else:
                             mode = "title"
                             selected_character_id = None
+                    elif mode == "final_credits" and screen.final_return_clicked(x, y):
+                        reset_campaign()
+                        mode = "title"
                     elif mode == "battle" and battle:
-                        screen.handle_mouse_click(battle, x, y)
+                        if battle.phase == "boss_final_clear" and screen.final_clear_confirm_clicked(x, y):
+                            if counted_battle is not battle:
+                                completed_turns += battle.round
+                                counted_battle = battle
+                            final_clear_turns = completed_turns
+                            if floor_map and active_node_id:
+                                floor_map.complete_node(active_node_id)
+                            screen.title_cleared = True
+                            try:
+                                record_final_clear(project_root)
+                            except OSError as exc:
+                                print(f"클리어 기록을 저장할 수 없습니다: {exc}")
+                            battle = None
+                            active_node_id = None
+                            mode = "final_credits"
+                        else:
+                            screen.handle_mouse_click(battle, x, y)
                     elif mode == "reward":
                         if reward_stage == "card":
                             if battle is not None and screen.reward_skip_clicked(x, y):
@@ -879,6 +909,8 @@ def main() -> None:
             now = time.monotonic()
             if mode == "title":
                 screen.draw_title()
+            elif mode == "final_credits":
+                screen.draw_final_credits(final_clear_turns)
             elif mode == "select":
                 elapsed = now - departure_started_at if departure_started_at is not None else None
                 if elapsed is not None and elapsed >= DEPARTURE_SECONDS and selected_character_id:
@@ -1047,6 +1079,9 @@ def main() -> None:
                         defeat_return_at = None
                 elif battle.phase == "victory":
                     if return_to_map_at is None:
+                        if counted_battle is not battle:
+                            completed_turns += battle.round
+                            counted_battle = battle
                         return_to_map_at = now + 1.1
                         if not reward_coins_paid and active_node_id:
                             encounter_kind = (

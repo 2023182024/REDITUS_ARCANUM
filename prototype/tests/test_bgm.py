@@ -56,6 +56,8 @@ class BgmTest(unittest.TestCase):
         self.assertEqual(scene_track("battle", 3, "boss", ENCOUNTER_ID, 1, "boss_false_victory"), "final1")
         self.assertEqual(scene_track("battle", 3, "boss", ENCOUNTER_ID, 1, "boss_revival"), "final2")
         self.assertEqual(scene_track("battle", 3, "boss", ENCOUNTER_ID, 2), "final2")
+        self.assertEqual(scene_track("battle", 3, "boss", ENCOUNTER_ID, 2, "boss_final_clear"), "final_clear")
+        self.assertEqual(scene_track("final_credits"), "final_clear")
 
     def test_cutoff_and_phase_two_handoff(self):
         mixer = FakeMixer()
@@ -80,6 +82,12 @@ class BgmTest(unittest.TestCase):
         director.update("battle", 3, "boss", ENCOUNTER_ID, 2, now=240)
         self.assertTrue(mixer.loaded[-1].filename.endswith("boss_battle_#2_metal_opening.wav"))
         self.assertEqual(mixer.loaded[-1].played, ["repeat"])
+        director.update("battle", 3, "boss", ENCOUNTER_ID, 2, now=250, battle_phase="boss_final_clear")
+        self.assertTrue(mixer.loaded[-1].filename.endswith("hero_reprise.wav"))
+        self.assertEqual(mixer.loaded[-1].played, [0])
+        clear_count = len(mixer.loaded)
+        director.update("final_credits", 3, now=251)
+        self.assertEqual(len(mixer.loaded), clear_count)
         director.stop()
         self.assertTrue(mixer.loaded[-1].stopped)
 

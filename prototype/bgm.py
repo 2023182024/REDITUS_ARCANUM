@@ -29,6 +29,7 @@ TRACKS = {
     # The publisher notes that the two filenames were accidentally swapped.
     "final2_intro": Track("boss_battle_#2_metal_loop.wav", once=True),
     "final2_loop": Track("boss_battle_#2_metal_opening.wav"),
+    "final_clear": Track("hero_reprise.wav", once=True),
 }
 
 
@@ -40,6 +41,8 @@ def scene_track(
     boss_stage: int = 1,
     battle_phase: str | None = None,
 ) -> str:
+    if mode == "final_credits" or (mode == "battle" and battle_phase == "boss_final_clear"):
+        return "final_clear"
     if mode in ("title", "select"):
         return "title"
     if mode == "battle":

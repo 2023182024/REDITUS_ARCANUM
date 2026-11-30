@@ -1,0 +1,41 @@
+"""Final boss defeat and persistent clear state."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from battle import Battle
+from final_boss import ENCOUNTER_ID, FINAL_DEATH_DURATION
+from progress import final_clear_unlocked, record_final_clear
+
+
+class FinalClearTest(unittest.TestCase):
+    def test_second_phase_defeat_waits_for_animation_and_confirmation(self):
+        battle = Battle(["A"], ENCOUNTER_ID)
+        battle.round = 2
+        battle.enemies = battle.final_boss.start_second_stage(battle.round)
+        battle.final_boss.boss.hp = 0
+        battle.final_boss.boss.alive = False
+        self.assertTrue(battle._check_battle_end())
+        self.assertEqual(battle.phase, "boss_final_death")
+        start = battle.final_boss.started_at
+        battle.update(start + FINAL_DEATH_DURATION - 0.01)
+        self.assertEqual(battle.phase, "boss_final_death")
+        battle.update(start + FINAL_DEATH_DURATION)
+        self.assertEqual(battle.phase, "boss_final_clear")
+        battle.update(start + FINAL_DEATH_DURATION + 5)
+        self.assertEqual(battle.phase, "boss_final_clear")
+
+    def test_clear_unlock_survives_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertFalse(final_clear_unlocked(root))
+            record_final_clear(root)
+            self.assertTrue(final_clear_unlocked(root))
+
+
+if __name__ == "__main__":
+    unittest.main()

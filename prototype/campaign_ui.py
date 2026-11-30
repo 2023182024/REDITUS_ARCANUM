@@ -73,6 +73,9 @@ class CampaignScreen(BattleScreen):
         self.start_screen_image = start_screen_image or p2d.load_image(
             str(asset_root / "images" / "start_screen.png")
         )
+        self.cleared_start_image = p2d.load_image(str(asset_root / "images" / "start_screen_a.png"))
+        self.title_cleared = False
+        self.final_return_rect = (503, 94, 937, 170)
         map_art = asset_root / "images" / "ui" / "stage_map"
         self.map_scroll = p2d.load_image(str(map_art / "scroll.png"))
         self.map_scroll_floor3 = p2d.load_image(str(map_art / "scroll_floor3.png"))
@@ -125,11 +128,28 @@ class CampaignScreen(BattleScreen):
 
     def draw_title(self) -> None:
         self._clear_page()
-        self.start_screen_image.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        image = self.cleared_start_image if self.title_cleared else self.start_screen_image
+        image.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
         self.text(720, 830, "REDITUS ARCANUM", 38, (0, 0, 0), centered=True)
         self.panel(*self.start_rect[:2], self.start_rect[2] - self.start_rect[0], self.start_rect[3] - self.start_rect[1], (52, 48, 42), GOLD)
         self.text(720, 278, "게임 시작", 26, GOLD, centered=True)
         p2d.update_canvas()
+
+    def draw_final_credits(self, turns: int) -> None:
+        self._clear_page()
+        self.cleared_start_image.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        self.panel(350, 793, 740, 91, (25, 31, 47), GOLD)
+        self.text(720, 838, "플레이해주셔서 감사합니다", 32, GOLD, centered=True)
+        self.panel(445, 405, 550, 179, (25, 31, 47), GOLD)
+        self.text(720, 523, "클리어에 소요된 턴 수", 25, TEXT, centered=True)
+        self.text(720, 449, f"{turns}턴", 38, GOLD, centered=True)
+        left, bottom, right, top = self.final_return_rect
+        self.panel(left, bottom, right - left, top - bottom, (52, 48, 42), GOLD)
+        self.text(720, (bottom + top) / 2, "시작 화면으로 돌아가기", 22, GOLD, centered=True)
+        p2d.update_canvas()
+
+    def final_return_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.final_return_rect)
 
     def draw_character_select(self, offers: list[str], selected_id: str | None, elapsed: float | None = None) -> None:
         p2d.clear_canvas()

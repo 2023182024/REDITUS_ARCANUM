@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 
 from cards import SkillCard
 from final_boss import (
-    ALL_PARTY_ATTACKS, COLLAPSE_DURATION, ENCOUNTER_ID, GAGIEL_SPEED,
+    ALL_PARTY_ATTACKS, COLLAPSE_DURATION, ENCOUNTER_ID, FINAL_DEATH_DURATION, GAGIEL_SPEED,
     REVIVAL_DURATION, ROAR_FPS, ROAR_FRAMES, SPLASH, SUPPORT_EFFECTS, FinalBoss,
 )
 from status_effects import StatusEffect
@@ -396,7 +396,13 @@ class Battle:
             self.phase = "boss_collapse"
             self.final_boss.started_at = time.monotonic()
             return True
-        elif not self.living_enemies or (self.final_boss and not self.final_boss.boss.alive):
+        elif self.final_boss and self.final_boss.stage == 2 and not self.final_boss.boss.alive:
+            self.active = None
+            self.selected_card = None
+            self.phase = "boss_final_death"
+            self.final_boss.started_at = time.monotonic()
+            return True
+        elif not self.living_enemies:
             self.phase = "victory"
             self._note("전투 승리")
         else:
@@ -1193,6 +1199,11 @@ class Battle:
         if self.phase == "boss_collapse":
             if current - self.final_boss.started_at >= COLLAPSE_DURATION:
                 self.phase = "boss_false_victory"
+        elif self.phase == "boss_final_death":
+            if current - self.final_boss.started_at >= FINAL_DEATH_DURATION:
+                self.phase = "boss_final_clear"
+                for hero in self.party:
+                    hero.clear_battle_effects()
         elif self.phase == "boss_revival":
             if current - self.final_boss.started_at >= REVIVAL_DURATION:
                 self.round += 1

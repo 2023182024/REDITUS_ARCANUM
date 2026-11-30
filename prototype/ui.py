@@ -15,7 +15,8 @@ import pico2d as p2d
 from battle import Battle, TurnEntry
 from cards import FLOOR_THREE_SKILLS, SkillCard
 from final_boss import (
-    ALL_PARTY_ATTACKS, BASILEUS_ID, BLADE_ID, REVIVAL_DURATION, ROAR_FPS,
+    ALL_PARTY_ATTACKS, BASILEUS_ID, BLADE_ID, FINAL_DEATH_ABSORB_DURATION,
+    FINAL_DEATH_DURATION, REVIVAL_DURATION, ROAR_FPS,
     ROAR_FRAMES, SERPENT_ID, SUPPORT_EFFECTS,
 )
 from relics import MAX_RELICS, RELIC_BY_ID
@@ -80,7 +81,11 @@ FINAL_BOSS_PARTY_COLUMN_X = 210
 FINAL_BOSS_PARTY_FOCUS = (343, 503)
 FINAL_BOSS_PARTY_FOCUS_SCALE = 1.43
 BOSS_VICTORY_CONFIRM = (636, 480, 804, 528)
-BOSS_CINEMATIC_PHASES = {"boss_collapse", "boss_false_victory", "boss_revival", "boss_roar"}
+FINAL_CLEAR_CONFIRM = (625, 414, 815, 475)
+BOSS_CINEMATIC_PHASES = {
+    "boss_collapse", "boss_false_victory", "boss_revival", "boss_roar",
+    "boss_final_death", "boss_final_clear",
+}
 ROAR_BACKGROUND_START_FRAME = 10
 PARTY_POSITIONS = ((230, 690), (230, 510), (230, 330), (230, 150))
 TURN_FOCUS_CENTER = (410, DESIGN_HEIGHT // 2)
@@ -316,6 +321,7 @@ class BattleScreen:
         self.qliphoth_left_wing = p2d.load_image(str(final_swan_art / "qliphoth_left_wing.png"))
         self.qliphoth_right_wing = p2d.load_image(str(final_swan_art / "qliphoth_right_wing.png"))
         self.qliphoth_core = p2d.load_image(str(final_swan_art / "qliphoth_core.png"))
+        self.final_core_glow = p2d.load_image(str(asset_root / "images" / "effects" / "final_core_glow.png"))
         if loading_progress:
             loading_progress(0.59, "최종 보스 이미지 준비 중")
         for character_id in "ABCD":
@@ -1002,6 +1008,8 @@ class BattleScreen:
         enemies = battle.enemies
         if not battle.final_boss and len(enemies) >= 3:
             enemies = enemies[1:] + enemies[:1]
+        if battle.phase in ("boss_final_death", "boss_final_clear"):
+            enemies = [battle.final_boss.boss] if battle.phase == "boss_final_death" else []
         for enemy in enemies:
             self._draw_enemy(enemy, battle, now)
         if battle.active:
@@ -1031,6 +1039,12 @@ class BattleScreen:
             x1, y1, x2, y2 = BOSS_VICTORY_CONFIRM
             self.panel(x1, y1, x2 - x1, y2 - y1, PANEL_LIGHT, GOLD)
             self.text((x1 + x2) // 2, (y1 + y2) // 2, "확인", 18, GOLD, centered=True)
+        elif battle.phase == "boss_final_clear":
+            self.panel(370, 376, 700, 245, (26, 32, 47), GOLD)
+            self.text(720, 551, "최종 보스를 완전히 클리어하였습니다!", 27, GOLD, centered=True)
+            x1, y1, x2, y2 = FINAL_CLEAR_CONFIRM
+            self.panel(x1, y1, x2 - x1, y2 - y1, PANEL_LIGHT, GOLD)
+            self.text((x1 + x2) // 2, (y1 + y2) // 2, "확인", 19, GOLD, centered=True)
         elif battle.phase == "victory":
             message = "기계 백조를 쓰러뜨렸습니다." if battle.final_boss else f"{floor_number}층 맵으로 돌아갑니다."
             self._draw_end_card("전투 승리", message, True)
@@ -1236,6 +1250,9 @@ class BattleScreen:
         target = target or (enemy is battle.incoming_source and battle.phase == "enemy_skill_reveal")
         boss = battle.final_boss
         main = boss and enemy is boss.boss
+        if main and battle.phase == "boss_final_death":
+            self._draw_final_boss_death(battle, now, x, foot_y, sprite)
+            return
         marker_x, marker_y = self._enemy_target_position(battle, enemy)
         if enemy.alive and target and not main:
             self.circle(marker_x, marker_y, 65 * scale, GOLD)
@@ -1387,6 +1404,86 @@ class BattleScreen:
             self.qliphoth_core.opacify(1.0)
         self.qliphoth_core.draw(pose.x, body_y, body_width, body_height)
         draw_wing(self.qliphoth_right_wing, 1058, 550, right_scale, right_angle, right_height)
+
+    def _draw_final_boss_death(
+        self, battle: Battle, now: float, x: int, foot_y: int, sprite: EnemySprite,
+    ) -> None:
+        pose = self.unit_poses.get(battle.final_boss.boss.unit_id)
+        if pose is None:
+            scale = min(SCALE_X, SCALE_Y)
+            pose = UnitSpritePose(
+                round(x * SCALE_X), round((foot_y + sprite.height / 2) * SCALE_Y),
+                round(sprite.width * scale), round(sprite.height * scale),
+            )
+        elapsed = max(0.0, now - battle.final_boss.started_at)
+        absorb = min(1.0, elapsed / FINAL_DEATH_ABSORB_DURATION)
+        absorb = absorb * absorb * (3 - 2 * absorb)
+        core_x = pose.x + (818 - 1547 / 2) * pose.width / 1547
+        core_y = pose.y + (1016 / 2 - 280) * pose.height / 1016
+        core_width = pose.width * 180 / 1547 / SCALE_Y
+        core_height = pose.height * 194 / 1016 / SCALE_Y
+        center_x = pose.x + (core_x - pose.x) * absorb
+        center_y = pose.y + (core_y - pose.y) * absorb
+        size = max(0.015, 1 - 0.985 * absorb)
+        angle = math.tau * 0.85 * absorb
+        flutter = math.sin(math.tau * elapsed / 1.4)
+
+        if elapsed < FINAL_DEATH_ABSORB_DURATION:
+            body_width = max(1, round(pose.width * size))
+            body_height = max(1, round(pose.height * size))
+
+            def layer(image: p2d.Image, width_scale: float = 1.0, hinge_x: int = 0) -> None:
+                width = max(1, round(body_width * width_scale))
+                center_offset = (hinge_x - 1547 / 2) * (body_width - width) / 1547 if hinge_x else 0
+                draw_x = center_x + center_offset * math.cos(angle)
+                draw_y = center_y + center_offset * math.sin(angle)
+                image.composite_draw(angle, "", round(draw_x), round(draw_y), width, body_height)
+
+            layer(self.qliphoth_left_wing, 1 + 0.34 * flutter, 770)
+            layer(self.qliphoth_body)
+            layer(self.qliphoth_right_wing, 1 - 0.34 * flutter, 1058)
+
+        core_dx, core_dy = core_x / SCALE_X, core_y / SCALE_Y
+        shatter = min(1.0, max(0.0, (elapsed - 2.52) / (FINAL_DEATH_DURATION - 2.52)))
+        if shatter < 1:
+            self.qliphoth_core.opacify(1 - shatter)
+            try:
+                self._draw_qliphoth_core(core_dx, core_dy, round(core_width), round(core_height))
+            finally:
+                self.qliphoth_core.opacify(1.0)
+        if elapsed >= 2.04:
+            glow_in = min(1.0, (elapsed - 2.04) / 0.48)
+            glow_alpha = glow_in * (1 - shatter)
+            self.final_core_glow.opacify(glow_alpha)
+            try:
+                self.image(
+                    self.final_core_glow, core_dx, core_dy,
+                    round(core_width * (1.8 + 0.9 * shatter)),
+                    round(core_height * (1.8 + 0.9 * shatter)),
+                )
+            finally:
+                self.final_core_glow.opacify(1.0)
+        if elapsed >= 2.52 and shatter < 1:
+            radius = min(core_width, core_height) * 0.43
+            for index in range(5):
+                direction = math.tau * index / 5 + 0.25
+                bend = direction + (0.22 if index % 2 else -0.18)
+                inner = radius * 0.26
+                outer = radius * (0.30 + 0.70 * shatter)
+                middle_x = core_dx + math.cos(direction) * inner
+                middle_y = core_dy + math.sin(direction) * inner
+                self.line(core_dx, core_dy, middle_x, middle_y, (31, 27, 45))
+                self.line(
+                    middle_x, middle_y,
+                    core_dx + math.cos(bend) * outer,
+                    core_dy + math.sin(bend) * outer,
+                    (31, 27, 45),
+                )
+
+    @staticmethod
+    def final_clear_confirm_clicked(x: int, y: int) -> bool:
+        left, bottom, right, top = FINAL_CLEAR_CONFIRM
+        return left <= x <= right and bottom <= y <= top
 
     def _draw_boss_transition(self, battle: Battle, now: float, x: int, foot: int, sprite: EnemySprite) -> bool:
         boss = battle.final_boss
