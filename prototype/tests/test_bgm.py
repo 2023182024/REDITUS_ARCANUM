@@ -46,6 +46,8 @@ class FakeMixer:
 class BgmTest(unittest.TestCase):
     def test_scene_routes(self):
         self.assertEqual(scene_track("select"), "title")
+        self.assertEqual(scene_track("title", title_cleared=True), "cleared_title")
+        self.assertEqual(scene_track("select", title_cleared=True), "cleared_title")
         self.assertEqual(scene_track("map", 2), "map")
         self.assertEqual(scene_track("map", 3), "vehicle")
         self.assertEqual(scene_track("battle", 1, "battle"), "winter")
@@ -88,6 +90,13 @@ class BgmTest(unittest.TestCase):
         clear_count = len(mixer.loaded)
         director.update("final_credits", 3, now=251)
         self.assertEqual(len(mixer.loaded), clear_count)
+        director.update("title", now=252, title_cleared=True)
+        self.assertTrue(mixer.loaded[-1].filename.endswith("Harp.mp3"))
+        self.assertEqual(mixer.loaded[-1].played, ["repeat"])
+        self.assertTrue(mixer.loaded[-2].stopped)
+        cleared_title_count = len(mixer.loaded)
+        director.update("select", now=253, title_cleared=True)
+        self.assertEqual(len(mixer.loaded), cleared_title_count)
         director.stop()
         self.assertTrue(mixer.loaded[-1].stopped)
 

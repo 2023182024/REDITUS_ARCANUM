@@ -21,6 +21,7 @@ class Track:
 # Loop endpoints skip the fading/cadential endings in the source recordings.
 TRACKS = {
     "title": Track("Evening%20Fall%20-%20Harp.mp3", loop_end=134.5),
+    "cleared_title": Track("Harp.mp3"),
     "map": Track("great_labyrinth_bpm160.ogg"),
     "vehicle": Track("Vehicle - OGA - Col Legno.wav", loop_end=64.00),
     "winter": Track("Battle in the winter.mp3", loop_end=254.0),
@@ -40,11 +41,12 @@ def scene_track(
     encounter_id: str | None = None,
     boss_stage: int = 1,
     battle_phase: str | None = None,
+    title_cleared: bool = False,
 ) -> str:
     if mode == "final_credits" or (mode == "battle" and battle_phase == "boss_final_clear"):
         return "final_clear"
     if mode in ("title", "select"):
-        return "title"
+        return "cleared_title" if title_cleared else "title"
     if mode == "battle":
         if encounter_id == ENCOUNTER_ID:
             return "final2" if boss_stage == 2 or battle_phase == "boss_revival" else "final1"
@@ -94,11 +96,12 @@ class BgmDirector:
         boss_stage: int = 1,
         now: float | None = None,
         battle_phase: str | None = None,
+        title_cleared: bool = False,
     ) -> None:
         if self.disabled:
             return
         current = time.monotonic() if now is None else now
-        desired = scene_track(mode, floor_number, node_kind, encounter_id, boss_stage, battle_phase)
+        desired = scene_track(mode, floor_number, node_kind, encounter_id, boss_stage, battle_phase, title_cleared)
         if desired != self.scene:
             self.scene = desired
             self._play("final2_intro" if desired == "final2" else desired, current)

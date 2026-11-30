@@ -11,6 +11,7 @@
 | 사용 화면 | 파일 | 제작자 · 라이선스 | 인터넷 출처 | 반복 시점 |
 | --- | --- | --- | --- | --- |
 | 메인 화면·시작 캐릭터 선택 | `Evening%20Fall%20-%20Harp.mp3` | Kevin MacLeod · CC BY 4.0 | [Evening Fall (Harp)](https://www.incompetech.com/music/royalty-free/index.html?isrc=USUAN1100236) | 134.5초 |
+| 최종 보스 클리어 후 메인 화면·시작 캐릭터 선택 | `Harp.mp3` | 사용자 제공 · 출처 미확인 | — | 파일 전체 반복 |
 | 1·2층 스테이지 선택 | `great_labyrinth_bpm160.ogg` | MintoDog · CC0 | [Great Labyrinth](https://opengameart.org/node/155823) | 파일 전체 반복 |
 | 3층 스테이지 선택, 1·2층 정예·층 보스 | `Vehicle - OGA - Col Legno.wav` | Vehicle · CC0 | [Col Legno](https://opengameart.org/content/col-legno) | 64.25초 |
 | 1·2층 일반 전투 | `Battle in the winter.mp3` | Johan Brodd (jobromedia) · CC BY 3.0 | [Battle in the winter](https://opengameart.org/content/battle-in-the-winter) | 254.0초 |

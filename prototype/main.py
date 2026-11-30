@@ -1171,6 +1171,7 @@ def main() -> None:
                 battle.final_boss.stage if battle and battle.final_boss else 1,
                 now,
                 battle_phase=battle.phase if battle else None,
+                title_cleared=screen.title_cleared,
             )
             elapsed = time.monotonic() - frame_start
             if elapsed < 1 / 60:
