@@ -1345,11 +1345,15 @@ class BattleScreen:
         body_height = round(pose.height * (1 + 0.014 * wing_crest))
         body_y = pose.y + round(3 * wing_crest)
         wing_angle = math.radians(4) * wing_crest
+        inward_tilt = math.radians(10)
+        left_fold_ease = min(1.0, max(0.0, -left_scale) / 0.35)
+        left_fold_ease = left_fold_ease * left_fold_ease * (3 - 2 * left_fold_ease)
+        left_angle = -wing_angle + (2 * wing_angle + inward_tilt) * left_fold_ease
         # Foreshorten the front wing as it folds inward so it passes below the core.
         right_fold = max(0.0, -right_scale)
         fold_ease = min(1.0, right_fold / 0.35)
         fold_ease = fold_ease * fold_ease * (3 - 2 * fold_ease)
-        right_angle = wing_angle + math.radians(10) * fold_ease
+        right_angle = wing_angle + inward_tilt * fold_ease
         right_height = 1 - fold_ease * (0.60 - 0.16 * right_fold * right_fold)
 
         def draw_wing(
@@ -1372,7 +1376,7 @@ class BattleScreen:
             )
 
         # Screen-left wing stays behind the body; screen-right wing passes in front.
-        draw_wing(self.qliphoth_left_wing, 770, 555, left_scale, -wing_angle)
+        draw_wing(self.qliphoth_left_wing, 770, 555, left_scale, left_angle)
         self.qliphoth_body.draw(pose.x, body_y, body_width, body_height)
         self.qliphoth_core.opacify(0.12 + 0.16 * wing_crest)
         try:
