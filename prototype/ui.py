@@ -1427,16 +1427,27 @@ class BattleScreen:
             self.circle(marker_x, marker_y, 65 * scale, GOLD)
         if main and self._draw_boss_transition(battle, now, x, foot_y, sprite):
             return
-        layered_qliphoth = bool(main and boss.stage == 2 and enemy.alive)
-        if not self._draw_unit_body(
-            enemy, sprite.image, x, foot_y + sprite.height // 2, sprite.width, sprite.height, now,
-            hidden=layered_qliphoth,
-            trembles_on_defeat=sprite.trembles_on_defeat,
-        ):
-            self.circle(marker_x, marker_y, 40, (72, 68, 81), filled=True)
-            self.text(marker_x, marker_y, "DOWN", 14, MUTED, centered=True)
-        elif layered_qliphoth:
+        layered_qliphoth = bool(main and boss.stage == 2)
+        if layered_qliphoth and not enemy.alive:
+            # Keep the last standing pose during the hit result. The dedicated
+            # final-death animation takes over when that result has finished.
+            if enemy.unit_id not in self.unit_poses:
+                display_scale = min(SCALE_X, SCALE_Y)
+                self.unit_poses[enemy.unit_id] = UnitSpritePose(
+                    round(x * SCALE_X), round((foot_y + sprite.height / 2) * SCALE_Y),
+                    round(sprite.width * display_scale), round(sprite.height * display_scale),
+                )
             self._draw_qliphoth_wings(boss, enemy, now)
+        else:
+            if not self._draw_unit_body(
+                enemy, sprite.image, x, foot_y + sprite.height // 2, sprite.width, sprite.height, now,
+                hidden=layered_qliphoth,
+                trembles_on_defeat=sprite.trembles_on_defeat,
+            ):
+                self.circle(marker_x, marker_y, 40, (72, 68, 81), filled=True)
+                self.text(marker_x, marker_y, "DOWN", 14, MUTED, centered=True)
+            elif layered_qliphoth:
+                self._draw_qliphoth_wings(boss, enemy, now)
         if main:
             x, foot_y, hud_width = self._final_boss_hud_geometry(battle)
             self.panel(x - hud_width // 2, 9, hud_width, foot_y - 9, INK, GOLD if target else LINE)
