@@ -86,8 +86,8 @@ class CampaignScreen(BattleScreen):
         self.map_binding = p2d.load_image(str(map_art / "binding.png"))
         self.map_nameplate = p2d.load_image(str(map_art / "nameplate.png"))
         self.start_rect = (535, 380, 905, 465)
-        self.tutorial_rect = (535, 270, 905, 355)
-        self.records_rect = (535, 160, 905, 245)
+        self.tutorial_rect = (535, 278, 710, 348)
+        self.records_rect = (730, 278, 905, 348)
         self.noticeboard = Noticeboard(asset_root)
         self.confirm_rect = (566, 35, 874, 105)
         self.map_character_rects: dict[str, tuple[int, int, int, int]] = {}
@@ -136,16 +136,16 @@ class CampaignScreen(BattleScreen):
         image = self.cleared_start_image if self.title_cleared else self.start_screen_image
         image.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
         self.text(720, 830, "REDITUS ARCANUM", 38, (0, 0, 0), centered=True)
-        for rect, label, enabled in (
-            (self.start_rect, "게임 시작", True),
-            (self.tutorial_rect, "튜토리얼 · 준비 중", False),
-            (self.records_rect, "기록", True),
+        for rect, label, enabled, font_size in (
+            (self.start_rect, "게임 시작", True, 26),
+            (self.tutorial_rect, "튜토리얼 · 준비 중", False, 17),
+            (self.records_rect, "기록", True, 20),
         ):
             left, bottom, right, top = rect
             self.panel(left, bottom, right - left, top - bottom,
                        (52, 48, 42) if enabled else (40, 40, 42), GOLD if enabled else LINE)
             self.text((left + right) / 2, (bottom + top) / 2, label,
-                      26 if enabled else 21, GOLD if enabled else MUTED, centered=True)
+                      font_size, GOLD if enabled else MUTED, centered=True)
         p2d.update_canvas()
 
     @staticmethod
