@@ -76,13 +76,18 @@ class CampaignScreen(BattleScreen):
         self.cleared_start_image = p2d.load_image(str(asset_root / "images" / "start_screen_a.png"))
         self.title_cleared = False
         self.final_return_rect = (503, 94, 937, 170)
+        self.record_back_rect = (535, 78, 905, 146)
+        self.record_prev_rect = (347, 177, 507, 229)
+        self.record_next_rect = (933, 177, 1093, 229)
         map_art = asset_root / "images" / "ui" / "stage_map"
         self.map_scroll = p2d.load_image(str(map_art / "scroll.png"))
         self.map_scroll_floor3 = p2d.load_image(str(map_art / "scroll_floor3.png"))
         self.map_seals = p2d.load_image(str(map_art / "seals.png"))
         self.map_binding = p2d.load_image(str(map_art / "binding.png"))
         self.map_nameplate = p2d.load_image(str(map_art / "nameplate.png"))
-        self.start_rect = (535, 230, 905, 325)
+        self.start_rect = (535, 380, 905, 465)
+        self.tutorial_rect = (535, 270, 905, 355)
+        self.records_rect = (535, 160, 905, 245)
         self.noticeboard = Noticeboard(asset_root)
         self.confirm_rect = (566, 35, 874, 105)
         self.map_character_rects: dict[str, tuple[int, int, int, int]] = {}
@@ -131,8 +136,58 @@ class CampaignScreen(BattleScreen):
         image = self.cleared_start_image if self.title_cleared else self.start_screen_image
         image.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
         self.text(720, 830, "REDITUS ARCANUM", 38, (0, 0, 0), centered=True)
-        self.panel(*self.start_rect[:2], self.start_rect[2] - self.start_rect[0], self.start_rect[3] - self.start_rect[1], (52, 48, 42), GOLD)
-        self.text(720, 278, "게임 시작", 26, GOLD, centered=True)
+        for rect, label, enabled in (
+            (self.start_rect, "게임 시작", True),
+            (self.tutorial_rect, "튜토리얼 · 준비 중", False),
+            (self.records_rect, "기록", True),
+        ):
+            left, bottom, right, top = rect
+            self.panel(left, bottom, right - left, top - bottom,
+                       (52, 48, 42) if enabled else (40, 40, 42), GOLD if enabled else LINE)
+            self.text((left + right) / 2, (bottom + top) / 2, label,
+                      26 if enabled else 21, GOLD if enabled else MUTED, centered=True)
+        p2d.update_canvas()
+
+    @staticmethod
+    def record_page_count(records: list[int]) -> int:
+        return max(1, (len(records) + 7) // 8)
+
+    def draw_records(self, records: list[int], page: int) -> None:
+        self._clear_page()
+        image = self.cleared_start_image if self.title_cleared else self.start_screen_image
+        image.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        self.panel(315, 175, 810, 600, (25, 31, 47), GOLD)
+        self.text(720, 724, "클리어 기록", 31, GOLD, centered=True)
+        if records:
+            best = min(records)
+            self.text(720, 665, f"최저 기록  {best}턴", 25, GOLD, centered=True)
+            self.text(720, 622, f"총 {len(records)}회 클리어", 15, TEXT, centered=True)
+            self.line(375, 594, 1065, 594, LINE)
+            page = max(0, min(page, self.record_page_count(records) - 1))
+            for row, index in enumerate(range(len(records) - page * 8 - 1,
+                                              max(-1, len(records) - (page + 1) * 8 - 1), -1)):
+                turns = records[index]
+                label = f"{index + 1}번째 클리어  ·  {turns}턴"
+                if turns == best:
+                    label += "  ★"
+                self.text(720, 551 - row * 43, label, 17, GOLD if turns == best else TEXT, centered=True)
+        else:
+            message = ("이전 클리어의 턴 수는 저장되지 않았습니다."
+                       if self.title_cleared else "아직 클리어 기록이 없습니다.")
+            self.text(720, 460, message, 18, TEXT, centered=True)
+        pages = self.record_page_count(records)
+        self.text(720, 202, f"{page + 1} / {pages}", 15, TEXT, centered=True)
+        if page > 0:
+            left, bottom, right, top = self.record_prev_rect
+            self.panel(left, bottom, right - left, top - bottom, (52, 48, 42), GOLD)
+            self.text((left + right) / 2, (bottom + top) / 2, "이전", 16, GOLD, centered=True)
+        if page + 1 < pages:
+            left, bottom, right, top = self.record_next_rect
+            self.panel(left, bottom, right - left, top - bottom, (52, 48, 42), GOLD)
+            self.text((left + right) / 2, (bottom + top) / 2, "다음", 16, GOLD, centered=True)
+        left, bottom, right, top = self.record_back_rect
+        self.panel(left, bottom, right - left, top - bottom, (52, 48, 42), GOLD)
+        self.text((left + right) / 2, (bottom + top) / 2, "시작 화면으로", 20, GOLD, centered=True)
         p2d.update_canvas()
 
     def draw_final_credits(self, turns: int) -> None:
@@ -1209,6 +1264,18 @@ class CampaignScreen(BattleScreen):
 
     def title_start_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.start_rect)
+
+    def title_records_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.records_rect)
+
+    def records_back_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.record_back_rect)
+
+    def records_prev_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.record_prev_rect)
+
+    def records_next_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.record_next_rect)
 
     def confirm_selection_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.confirm_rect)

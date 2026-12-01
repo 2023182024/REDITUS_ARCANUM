@@ -45,7 +45,7 @@ def scene_track(
 ) -> str:
     if mode == "final_credits" or (mode == "battle" and battle_phase == "boss_final_clear"):
         return "final_clear"
-    if mode in ("title", "select"):
+    if mode in ("title", "select", "records"):
         return "cleared_title" if title_cleared else "title"
     if mode == "battle":
         if encounter_id == ENCOUNTER_ID:

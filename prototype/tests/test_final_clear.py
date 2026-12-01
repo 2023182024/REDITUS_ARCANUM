@@ -3,13 +3,14 @@
 import sys
 import tempfile
 import unittest
+import json
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from battle import Battle
 from final_boss import ENCOUNTER_ID, FINAL_DEATH_DURATION, FinalBoss
-from progress import final_clear_unlocked, record_final_clear
+from progress import clear_turn_records, final_clear_unlocked, record_final_clear
 
 
 class FinalClearTest(unittest.TestCase):
@@ -49,6 +50,19 @@ class FinalClearTest(unittest.TestCase):
             root = Path(folder)
             self.assertFalse(final_clear_unlocked(root))
             record_final_clear(root)
+            self.assertTrue(final_clear_unlocked(root))
+
+    def test_clear_turn_records_accumulate_and_legacy_save_still_loads(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "save" / "progress.json"
+            path.parent.mkdir()
+            path.write_text(json.dumps({"final_clear": True}), encoding="utf-8")
+            self.assertTrue(final_clear_unlocked(root))
+            self.assertEqual(clear_turn_records(root), [])
+            record_final_clear(root, 87)
+            record_final_clear(root, 63)
+            self.assertEqual(clear_turn_records(root), [87, 63])
             self.assertTrue(final_clear_unlocked(root))
 
 

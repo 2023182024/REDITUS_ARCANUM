@@ -24,7 +24,7 @@ from campaign_ui import (
 from loading_screen import LoadingScreen
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
-from progress import final_clear_unlocked, record_final_clear
+from progress import clear_turn_records, final_clear_unlocked, record_final_clear
 from shop import ShopSession
 from sfx import SfxDirector
 from traits import TRAIT_LEVELS, available_traits
@@ -54,6 +54,8 @@ def main() -> None:
         screen.title_cleared = final_clear_unlocked(project_root)
         screen.draw_title()
         mode = "title"
+        clear_history = clear_turn_records(project_root)
+        record_page = 0
         offers: list[str] = []
         departure_started_at: float | None = None
         selected_character_id: str | None = None
@@ -560,6 +562,8 @@ def main() -> None:
                             pass
                         elif mode == "final_credits":
                             pass
+                        elif mode == "records":
+                            mode = "title"
                         elif mode == "reward_upgrade_target":
                             pass
                         elif mode in ("select", "map", "complete"):
@@ -660,10 +664,23 @@ def main() -> None:
                     map_scroll_dragging = False
                     x = round(event.x / SCALE_X)
                     y = round((HEIGHT - event.y) / SCALE_Y)
-                    if mode == "title" and screen.title_start_clicked(x, y):
-                        offers = random.sample(list(CHARACTER_DATA), 2)
-                        reset_campaign()
-                        mode = "select"
+                    if mode == "title":
+                        if screen.title_start_clicked(x, y):
+                            offers = random.sample(list(CHARACTER_DATA), 2)
+                            reset_campaign()
+                            mode = "select"
+                        elif screen.title_records_clicked(x, y):
+                            clear_history = clear_turn_records(project_root)
+                            record_page = 0
+                            mode = "records"
+                    elif mode == "records":
+                        if screen.records_back_clicked(x, y):
+                            mode = "title"
+                        elif record_page > 0 and screen.records_prev_clicked(x, y):
+                            record_page -= 1
+                        elif (record_page + 1 < screen.record_page_count(clear_history)
+                              and screen.records_next_clicked(x, y)):
+                            record_page += 1
                     elif mode == "select":
                         if screen.deck_preview_character_id:
                             if screen.map_deck_preview_close_clicked(x, y):
@@ -733,7 +750,8 @@ def main() -> None:
                                 floor_map.complete_node(active_node_id)
                             screen.title_cleared = True
                             try:
-                                record_final_clear(project_root)
+                                record_final_clear(project_root, final_clear_turns)
+                                clear_history = clear_turn_records(project_root)
                             except OSError as exc:
                                 print(f"클리어 기록을 저장할 수 없습니다: {exc}")
                             battle = None
@@ -922,6 +940,8 @@ def main() -> None:
             now = time.monotonic()
             if mode == "title":
                 screen.draw_title()
+            elif mode == "records":
+                screen.draw_records(clear_history, record_page)
             elif mode == "final_credits":
                 screen.draw_final_credits(final_clear_turns)
             elif mode == "select":

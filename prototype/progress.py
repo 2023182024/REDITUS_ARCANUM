@@ -8,16 +8,34 @@ def _progress_file(project_root: Path) -> Path:
     return project_root / "save" / "progress.json"
 
 
-def final_clear_unlocked(project_root: Path) -> bool:
+def _load_progress(project_root: Path) -> dict:
     try:
-        return json.loads(_progress_file(project_root).read_text(encoding="utf-8")).get("final_clear", False) is True
+        data = json.loads(_progress_file(project_root).read_text(encoding="utf-8"))
     except (OSError, ValueError, AttributeError):
-        return False
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
-def record_final_clear(project_root: Path) -> None:
+def final_clear_unlocked(project_root: Path) -> bool:
+    return _load_progress(project_root).get("final_clear") is True
+
+
+def clear_turn_records(project_root: Path) -> list[int]:
+    records = _load_progress(project_root).get("clear_turns", [])
+    if not isinstance(records, list):
+        return []
+    return [turns for turns in records if type(turns) is int and turns > 0]
+
+
+def record_final_clear(project_root: Path, turns: int | None = None) -> None:
+    if turns is not None and (type(turns) is not int or turns <= 0):
+        raise ValueError("클리어 턴 수는 양의 정수여야 합니다.")
+    data = _load_progress(project_root)
+    data["final_clear"] = True
+    if turns is not None:
+        data["clear_turns"] = [*clear_turn_records(project_root), turns]
     path = _progress_file(project_root)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps({"final_clear": True}), encoding="utf-8")
+    temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     temporary.replace(path)

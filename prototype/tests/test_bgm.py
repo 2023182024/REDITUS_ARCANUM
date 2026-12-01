@@ -46,7 +46,9 @@ class FakeMixer:
 class BgmTest(unittest.TestCase):
     def test_scene_routes(self):
         self.assertEqual(scene_track("select"), "title")
+        self.assertEqual(scene_track("records"), "title")
         self.assertEqual(scene_track("title", title_cleared=True), "cleared_title")
+        self.assertEqual(scene_track("records", title_cleared=True), "cleared_title")
         self.assertEqual(scene_track("select", title_cleared=True), "cleared_title")
         self.assertEqual(scene_track("map", 2), "map")
         self.assertEqual(scene_track("map", 3), "vehicle")
