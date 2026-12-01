@@ -18,6 +18,8 @@ SOUNDS = {
     "defense_fail": ("universfield-punch-140236.mp3", 73),
     "card_hover": ("card-turn-over.mp3", 35),
     "card_swap": ("card-swap.mp3", 46),
+    "paper_hover": ("freesound_community-paper-98966.mp3", 35),
+    "paper_tear": ("makigai_maimai-paper-245786.mp3", 58),
     "boss_roar": ("apocalypse-bird.mp3", 84),
 }
 
