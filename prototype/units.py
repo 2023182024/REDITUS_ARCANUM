@@ -144,10 +144,16 @@ class Enemy(Combatant):
     archetype: str | None = None
     actions_per_round: int = 1
     unavailable_skills: set[int] = field(default_factory=set)
+    hand_capacity: int = 0
+    hand_count: int = 0
 
     @property
     def sprite_id(self) -> str:
         return self.archetype or self.unit_id
+
+    def refill_hand(self) -> None:
+        self.hand_count = self.hand_capacity
+        self.unavailable_skills.clear()
 
     def choose_skill(self, rng: random.Random) -> SkillCard | None:
         available = [card for i, card in enumerate(self.skills) if i not in self.unavailable_skills]

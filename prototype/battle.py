@@ -105,6 +105,7 @@ class Battle:
                 hero.perfect_stacks = 1
         self.final_boss = FinalBoss() if encounter_id == ENCOUNTER_ID else None
         self.enemies = self.final_boss.enemies if self.final_boss else create_enemies(encounter_id)
+        self._initialize_enemy_hands()
         self.round = 1
         self.order: list[TurnEntry] = []
         self.order_index = 0
@@ -181,6 +182,19 @@ class Battle:
     @property
     def living_enemies(self) -> list[Enemy]:
         return [enemy for enemy in self.enemies if enemy.alive]
+
+    def _initialize_enemy_hands(self) -> None:
+        higher_tier = (
+            "elite" in self.encounter_id or "boss" in self.encounter_id
+            or self.encounter_id in {
+                "floor3_twins", "floor3_jester", "floor3_clock",
+                "floor3_rematch_1", "floor3_rematch_2",
+            }
+        )
+        capacity = (3 if higher_tier else 2) + int(self.encounter_id.startswith("floor3_"))
+        for enemy in self.enemies:
+            enemy.hand_capacity = capacity
+            enemy.refill_hand()
 
     @property
     def living_party(self) -> list[PlayerCharacter]:
@@ -297,7 +311,11 @@ class Battle:
 
     def _begin_round(self) -> None:
         if self.final_boss:
+            fallen_support_ids = {enemy.unit_id for enemy in self.enemies[1:] if not enemy.alive}
             self.final_boss.start_round(self)
+            for enemy in self.enemies[1:]:
+                if enemy.unit_id in fallen_support_ids and enemy.alive:
+                    enemy.refill_hand()
         self._build_order()
         self.active = None
         self.selected_card = None
@@ -468,7 +486,7 @@ class Battle:
                 not self.encounter_id.startswith("floor3_") and self.encounter_id != "tutorial"
                 and entry.actions_this_round == 1 and self.rng.random() < 0.12
             ):
-                self._note(f"{actor.name} · 전열을 살피며 행동을 멈췄습니다.")
+                self._enemy_rest(actor)
                 self.order_index += 1
                 continue
             if self._enemy_action(actor):
@@ -520,13 +538,25 @@ class Battle:
             delay = 0 if actions_this_round > 0 or using_promotion else 1
             return max(delay, scheduled_round - self.round)
 
-        if len(pawn.unavailable_skills) == len(pawn.skills):
+        if pawn.hand_count <= 0 or len(pawn.unavailable_skills) == len(pawn.skills):
             actions_this_round -= 1
         actions_left = max(0, self.PAWN_PROMOTION_ACTIONS - pawn.attacks_made - max(0, actions_this_round))
         per_turn = pawn.actions_per_round
         return 1 + (actions_left + per_turn - 1) // per_turn
 
+    def _enemy_rest(self, enemy: Enemy) -> None:
+        enemy.refill_hand()
+        self._note(f"{enemy.name} · 휴식했습니다.")
+
     def _enemy_action(self, enemy: Enemy) -> bool:
+        scripted_finisher = (
+            bool(self.final_boss and self.final_boss.detonation_due(enemy, self.round))
+            or self.promotion_rounds.get(enemy.unit_id, self.round + 1) <= self.round
+        )
+        # Scripted self-destruction keeps its established turn even after the hidden hand is empty.
+        if enemy.hand_count <= 0 and not scripted_finisher:
+            self._enemy_rest(enemy)
+            return False
         # Resting heroes are less likely to be selected as an enemy's target.
         targets = self.attack_targets(enemy)
         rested = [hero for hero in targets if hero.rested]
@@ -538,7 +568,7 @@ class Battle:
         if self.final_boss:
             skill = self.final_boss.choose(self, enemy, self.order[self.order_index].forced_card)
             if skill is None:
-                self._note(f"{enemy.name} · 손실로 사용할 카드가 없습니다.")
+                self._enemy_rest(enemy)
                 return False
         elif self.promotion_rounds.get(enemy.unit_id, self.round + 1) <= self.round:
             skill = SkillCard(
@@ -549,16 +579,18 @@ class Battle:
         else:
             skill = enemy.choose_skill(self.rng)
             if skill is None:
-                self._note(f"{enemy.name} · 손실로 사용할 카드가 없습니다.")
+                self._enemy_rest(enemy)
                 return False
             if enemy.sprite_id == "pawn" and enemy.attacks_made == self.PAWN_PROMOTION_ACTIONS:
                 self.promotion_rounds[enemy.unit_id] = self.round + 1
         if skill.effect_key == "borrow_card":
             cards = target.hand + target.deck + target.discard
             if not cards:
+                self._enemy_rest(enemy)
                 return False
             copied = self.rng.choice(cards)
             skill = replace(copied, name=f"밑장 빼기 · {copied.name}", source_enemy_id=enemy.sprite_id)
+        enemy.hand_count = max(0, enemy.hand_count - 1)
         self.incoming_source = enemy
         is_support = skill.effect_key in SUPPORT_EFFECTS or (skill.power == 0 and skill.effect_key == "guard_self")
         self.incoming_target = None if is_support else target
@@ -829,6 +861,7 @@ class Battle:
             for index in sorted(self.rng.sample(range(len(target.hand)), min(count, len(target.hand))), reverse=True):
                 target.make_discard(target.hand.pop(index))
         elif isinstance(target, Enemy) and not (self.final_boss and target is self.final_boss.boss):
+            target.hand_count = max(0, target.hand_count - count)
             available = [i for i in range(len(target.skills)) if i not in target.unavailable_skills]
             target.unavailable_skills.update(self.rng.sample(available, min(count, len(available))))
 
@@ -1141,6 +1174,7 @@ class Battle:
             ally.hp = min(ally.max_hp, ally.hp + round(hp_damage * 0.40))
         elif key == "lumiel_draw":
             source.unavailable_skills.clear()
+            source.hand_count = min(source.hand_capacity, source.hand_count + 1)
         elif key == "neira_triple_assault":
             self.attack_internal_bonus += 0.03
 
@@ -1222,6 +1256,7 @@ class Battle:
             if current - self.final_boss.started_at >= REVIVAL_DURATION:
                 self.round += 1
                 self.enemies = self.final_boss.start_second_stage(self.round)
+                self._initialize_enemy_hands()
                 self.final_boss.started_at = current
                 self.phase = "boss_roar"
         elif self.phase == "boss_roar":
