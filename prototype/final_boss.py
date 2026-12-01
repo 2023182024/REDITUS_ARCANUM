@@ -170,7 +170,7 @@ class FinalBoss:
             ),
         ]
         if dark:
-            enemies.append(_enemy(BASILEUS_ID, BASILEUS_ID, "바실리우스", 160, 1, 80, (205, 172, 103), (REGALIA, VERSAILLES)))
+            enemies.append(_enemy(BASILEUS_ID, BASILEUS_ID, "바실리우스", 160, 1, 100, (205, 172, 103), (REGALIA, VERSAILLES)))
         return enemies
 
     def start_second_stage(self, next_round: int) -> list[Enemy]:
