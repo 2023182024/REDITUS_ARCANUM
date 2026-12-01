@@ -6,6 +6,7 @@ import math
 import os
 import time
 import textwrap
+from ctypes import byref, c_int
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -13,7 +14,8 @@ from pathlib import Path
 import pico2d as p2d
 
 from battle import Battle, TurnEntry
-from cards import FLOOR_THREE_SKILLS, SkillCard
+from card_text import card_scroll_offset, wrap_card_lines
+from cards import SkillCard
 from final_boss import (
     ALL_PARTY_ATTACKS, BASILEUS_ID, BLADE_ID, FINAL_DEATH_ABSORB_DURATION,
     FINAL_DEATH_DURATION, REVIVAL_DURATION, ROAR_FPS,
@@ -280,6 +282,8 @@ class BattleScreen:
         if loading_progress:
             loading_progress(0.15, "전투 배경과 화면 요소 준비 중")
         self.textures: dict[tuple[str, tuple[int, int, int], tuple[int, bool, int]], p2d.Image] = {}
+        self.card_description_layouts: dict[tuple[tuple[str, ...], int, int], list[str]] = {}
+        self.card_description_scroll_since: dict[tuple[int, tuple[str, ...]], float] = {}
         self.portraits: dict[str, p2d.Image] = {}
         self.defeat_sprites: dict[str, p2d.Image] = {}
         self.unit_poses: dict[str, UnitSpritePose] = {}
@@ -754,25 +758,66 @@ class BattleScreen:
         return f"×{card.power:.2f} · {count} · {card.short_effect()}"
 
     @staticmethod
-    def _card_description_lines(card: SkillCard, other_side: str = "적") -> list[str]:
-        common_lines = {
-            "도발": ["GOOD 맹목 1턴", "PERFECT 맹목 2턴"],
-            "호신술": ["다음 피해 1회", "완전 면역"],
-            "함성": ["무작위 다른 적", "추가 피해 30%"],
-            "응급 처치": ["최저 체력 아군", "피해 50% 회복"],
-            "자신감": ["다음 차례 취약 +25%", "공격 피해 +30%"],
-            "용사의 검": ["다음 턴까지 판정", "항상 PERFECT"],
-            "암살자의 발걸음": ["다음 턴까지", "GOOD도 회피"],
-            "성녀의 기도": ["쓰러진 아군 1명", "체력 50% 부활"],
-            "몰아칠 준비": ["다음 공격 시작 시", "PERFECT 중첩 +5"],
-        }
-        if card.name in common_lines and not card.source_enemy_id:
-            return common_lines[card.name]
-        if card.splash_ratio:
-            percent = int(card.splash_ratio * 100)
-            return [f"강공 · 피해 {percent}%", f"다른 {other_side} 1명"]
-        width = 14 if card.source_enemy_id in FLOOR_THREE_SKILLS else 9
-        return textwrap.wrap(card.description, width=width)[:2] or [card.description]
+    def _card_description_lines(card: SkillCard) -> list[str]:
+        return card.description.splitlines() or [card.description]
+
+    def _draw_card_description(
+        self, card: SkillCard, center_x: float, center_y: float, width: int, height: int,
+        *, now: float | None = None, lines: list[str] | None = None,
+    ) -> None:
+        paragraphs = tuple(lines if lines is not None else self._card_description_lines(card))
+        content_scale = height / 188
+        size = max(9, round(11 * content_scale))
+        font_size = max(9, round(size * 0.76))
+        font_key = (font_size, False, 0)
+        if font_key not in self.fonts:
+            self.fonts[font_key] = p2d.load_font(self.font_file, font_size)
+        font = self.fonts[font_key].font
+
+        render_scale = min(SCALE_X, SCALE_Y)
+        screen_width = width * render_scale
+        screen_height = height * render_scale
+        max_width = max(1, round(screen_width * 0.70))
+        measured_width, measured_height = c_int(), c_int()
+
+        def measure(value: str) -> int:
+            if p2d.TTF_SizeUTF8(font, value.encode("utf-8"), byref(measured_width), byref(measured_height)) < 0:
+                return len(value) * font_size
+            return measured_width.value
+
+        layout_key = (paragraphs, size, max_width)
+        wrapped = self.card_description_layouts.get(layout_key)
+        if wrapped is None:
+            wrapped = wrap_card_lines(paragraphs, max_width, measure)
+            self.card_description_layouts[layout_key] = wrapped
+        measure("가")
+        glyph_height = max(1, measured_height.value)
+        line_step = max(glyph_height + 2, round(14 * content_scale * render_scale))
+
+        screen_bottom = center_y * SCALE_Y - screen_height / 2
+        lower = screen_bottom + screen_height * 0.18
+        upper = screen_bottom + screen_height * 0.385
+        viewport_height = upper - lower
+        content_height = glyph_height + (len(wrapped) - 1) * line_step
+        current = time.monotonic() if now is None else now
+        scroll_key = (id(card), paragraphs)
+        started = self.card_description_scroll_since.setdefault(scroll_key, current)
+        offset = card_scroll_offset(content_height, viewport_height, current - started)
+        first_y = upper - max(0.0, (viewport_height - content_height) / 2) - glyph_height / 2 + offset
+
+        renderer = p2d.pico2d.renderer
+        clip = p2d.SDL_Rect(
+            round(center_x * SCALE_X - max_width / 2), HEIGHT - round(upper),
+            max_width, max(1, round(viewport_height)),
+        )
+        p2d.SDL_RenderSetClipRect(renderer, clip)
+        try:
+            for index, line in enumerate(wrapped):
+                line_y = first_y - index * line_step
+                if line and lower - glyph_height < line_y < upper + glyph_height:
+                    self.text(center_x, line_y / SCALE_Y, line, size, TEXT, centered=True)
+        finally:
+            p2d.SDL_RenderSetClipRect(renderer, None)
 
     @staticmethod
     def _draw_face_crop(
@@ -864,17 +909,7 @@ class BattleScreen:
             max(10, round(14 * content_scale)),
             hero.accent,
         )
-        description_lines = self._card_description_lines(card)
-        description_start_y = visual_bottom + (58 if len(description_lines) > 1 else 51) * content_scale
-        for line_index, line in enumerate(description_lines):
-            self.text(
-                center_x,
-                description_start_y - line_index * 14 * content_scale,
-                line,
-                max(9, round(11 * content_scale)),
-                TEXT,
-                centered=True,
-            )
+        self._draw_card_description(card, center_x, center_y, draw_w, draw_h)
         self.text(
             center_x,
             visual_bottom + 20 * content_scale,
@@ -1817,26 +1852,7 @@ class BattleScreen:
                 source.accent,
                 centered=True,
             )
-            if skill.splash_ratio:
-                description_lines = [
-                    "느리고 강한 공격",
-                    f"피해 {int(skill.splash_ratio * 100)}%를 분산",
-                    "다른 아군 1명에게",
-                ]
-            elif battle.final_boss:
-                description_lines = textwrap.wrap(skill.description, width=14)[:4]
-            else:
-                description_lines = self._card_description_lines(skill, "아군")
-            description_start_y = visual_bottom + (78 if len(description_lines) == 4 else 68 if len(description_lines) > 2 else 58 if len(description_lines) > 1 else 51) * content_scale
-            for line_index, line in enumerate(description_lines):
-                self.text(
-                    center_x,
-                    description_start_y - line_index * (13 if len(description_lines) > 2 else 14) * content_scale,
-                    line,
-                    max(9, round(11 * content_scale)),
-                    TEXT,
-                    centered=True,
-                )
+            self._draw_card_description(skill, center_x, center_y, draw_w, draw_h, now=now)
             summary = f"×{skill.power * battle.card_damage_scale:.2f} · {skill.short_effect()}"
             if skill.effect_key in SUPPORT_EFFECTS:
                 summary = "지원"
@@ -2088,17 +2104,7 @@ class BattleScreen:
                     max(10, round(14 * content_scale)),
                     title_color,
                 )
-                description_lines = self._card_description_lines(card)
-                description_start_y = visual_bottom + (58 if len(description_lines) > 1 else 51) * content_scale
-                for line_index, line in enumerate(description_lines):
-                    self.text(
-                        center_x,
-                        description_start_y - line_index * 14 * content_scale,
-                        line,
-                        max(9, round(11 * content_scale)),
-                        TEXT,
-                        centered=True,
-                    )
+                self._draw_card_description(card, center_x, center_y, draw_w, draw_h, now=now)
                 self.text(
                     center_x,
                     visual_bottom + 20 * content_scale,

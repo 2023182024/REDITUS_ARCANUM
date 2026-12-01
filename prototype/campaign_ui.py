@@ -518,10 +518,7 @@ class CampaignScreen(BattleScreen):
                 character_id, card, center_x, center_y, card_width, card_height
             )
             self._draw_card_title(center_x, card_y + card_height - 22 * content_scale, card, round(13 * content_scale), GOLD)
-            lines = self._card_description_lines(card)
-            description_y = card_y + (58 if len(lines) > 1 else 51) * content_scale
-            for line_index, line in enumerate(lines):
-                self.text(center_x, description_y - line_index * 14 * content_scale, line, round(11 * content_scale), TEXT, centered=True)
+            self._draw_card_description(card, center_x, center_y, card_width, card_height)
             effect_color = MINT if card.status_key else MUTED
             card_label = "궁극 · 즉시 발동" if card.ultimate_owner_id else f"×{card.power:.2f} · {card.short_effect()}"
             self.text(center_x, card_y + 20 * content_scale, card_label, round(10 * content_scale), effect_color, centered=True)
@@ -584,10 +581,7 @@ class CampaignScreen(BattleScreen):
             self._draw_card_illustration(frame_id, card, center_x, center_y, card_width, card_height)
             self.text(center_x, card_y + card_height + 18, source_name, 13, MUTED, centered=True)
             self.text(center_x, card_y + card_height - 22 * content_scale, card.name, round(13 * content_scale), GOLD, centered=True)
-            lines = self._card_description_lines(card)
-            description_y = card_y + (58 if len(lines) > 1 else 51) * content_scale
-            for line_index, line in enumerate(lines):
-                self.text(center_x, description_y - line_index * 14 * content_scale, line, round(11 * content_scale), TEXT, centered=True)
+            self._draw_card_description(card, center_x, center_y, card_width, card_height)
             effect_color = MINT if card.status_key else MUTED
             display_power = card.power * PLAYER_CARD_DAMAGE_SCALE if card.source_enemy_id else card.power
             card_label = "궁극 · 즉시 발동" if card.ultimate_owner_id else f"×{display_power:.2f} · {card.short_effect()}"
@@ -652,17 +646,7 @@ class CampaignScreen(BattleScreen):
             CORAL,
             centered=True,
         )
-        description_lines = self._card_description_lines(card)
-        description_y = card_y + (58 if len(description_lines) > 1 else 51) * content_scale
-        for line_index, line in enumerate(description_lines):
-            self.text(
-                center_x,
-                description_y - line_index * 14 * content_scale,
-                line,
-                round(11 * content_scale),
-                TEXT,
-                centered=True,
-            )
+        self._draw_card_description(card, center_x, center_y, card_width, card_height)
         effect_color = MINT if card.status_key else MUTED
         self.text(
             center_x,
@@ -761,10 +745,10 @@ class CampaignScreen(BattleScreen):
         self._draw_card_rect(center_x, center_y, card_width, card_height, (31, 37, 50), inset=8)
         self._draw_card_illustration("enemy", new_card, center_x, center_y, card_width, card_height)
         self.text(center_x, card_y + card_height - 22 * scale, new_card.name, round(13 * scale), GOLD, centered=True)
-        lines = textwrap.wrap(new_card.description, width=8)[:2] or [new_card.description]
-        description_y = card_y + (58 if len(lines) > 1 else 51) * scale
-        for index, line in enumerate(lines):
-            self.text(center_x, description_y - index * 14 * scale, line, round(11 * scale), TEXT, centered=True)
+        self._draw_card_description(
+            new_card, center_x, center_y, card_width, card_height,
+            lines=new_card.description.splitlines(),
+        )
         self.text(center_x, card_y + 20 * scale, f"×{new_card.power:.2f} · {new_card.short_effect()}", round(10 * scale), MINT, centered=True)
         self.image(self.card_frames["enemy"], center_x, center_y, card_width, card_height)
 
