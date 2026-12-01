@@ -219,6 +219,16 @@ class EffectBadge:
 
 
 @dataclass(frozen=True)
+class EffectBadgeLayout:
+    left: int
+    top: int
+    width: int
+    direction: int = -1
+    row_step: int = 26
+    badge_height: int = 22
+
+
+@dataclass(frozen=True)
 class EnemySprite:
     image: p2d.Image
     width: int
@@ -658,7 +668,7 @@ class BattleScreen:
     @staticmethod
     def _layout_effect_badges(
         badges: list[EffectBadge], left: int, top: int, max_width: int, *,
-        row_step: int = 26, direction: int = -1,
+        row_step: int = 26, direction: int = -1, badge_height: int = 22,
     ) -> list[tuple[EffectBadge, tuple[int, int, int, int]]]:
         placements = []
         x, row = left, 0
@@ -667,16 +677,37 @@ class BattleScreen:
             if x > left and x + width > left + max_width:
                 x, row = left, row + 1
             y = top + direction * row * row_step
-            placements.append((badge, (x, y - 11, x + width, y + 11)))
+            placements.append((badge, (x, y - badge_height // 2, x + width, y + badge_height // 2)))
             x += width + 5
         return placements
 
+    @staticmethod
+    def _enemy_effect_layout(
+        battle: Battle, enemy: Enemy, x: int, foot_y: int, scale: float,
+        badges: list[EffectBadge],
+    ) -> EffectBadgeLayout:
+        if battle.final_boss and enemy is battle.final_boss.boss:
+            _, _, hud_width = BattleScreen._final_boss_hud_geometry(battle)
+            return EffectBadgeLayout(
+                round(x - hud_width / 2) + 12, foot_y - 110, hud_width - 24,
+                direction=-1, row_step=19, badge_height=18,
+            )
+        width = 300
+        left = min(DESIGN_WIDTH - width - 12, max(12, round(x - width / 2)))
+        top = round(foot_y - 91 * scale)
+        rows = len({rect[1] for _, rect in BattleScreen._layout_effect_badges(
+            badges, 0, 0, width,
+        )})
+        top = max(top, 23 + max(0, rows - 1) * 26)
+        return EffectBadgeLayout(left, top, width)
+
     def _draw_effect_badges(
         self, badges: list[EffectBadge], left: int, top: int, max_width: int, *,
-        direction: int = -1,
+        direction: int = -1, row_step: int = 26, badge_height: int = 22,
     ) -> None:
         for badge, rect in self._layout_effect_badges(
             badges, left, top, max_width, direction=direction,
+            row_step=row_step, badge_height=badge_height,
         ):
             x1, y1, x2, y2 = rect
             fill = BUFF_FILL if badge.beneficial else DEBUFF_FILL
@@ -1418,21 +1449,15 @@ class BattleScreen:
         bar_offset = 45 if scale > 1 else 41
         self._bar(x - 66 * scale, foot_y - bar_offset * scale, 132 * scale, 9 * scale, enemy.hp / enemy.max_hp, CORAL)
         stats = f"HP {enemy.hp}/{enemy.max_hp} · ATK {round(battle.effective_attack(enemy))} · SPD {self._speed_label(battle, enemy)}"
-        self.text(x, foot_y - 64 * scale, stats, 11 * scale, MUTED, centered=True)
+        stats_y = foot_y - (58 if main else 64) * scale
+        self.text(x, stats_y, stats, 11 * scale, MUTED, centered=True)
         badges = self._effect_badges(battle, enemy)
-        badge_width = 300
-        badge_left = min(DESIGN_WIDTH - badge_width - 12, max(12, round(x - badge_width / 2)))
-        if main:
-            self._draw_effect_badges(badges, badge_left, foot_y + 53, badge_width, direction=1)
-        else:
-            chip_y = round(foot_y - 91 * scale)
-            rows = len({rect[1] for _, rect in self._layout_effect_badges(
-                badges, 0, 0, badge_width,
-            )})
-            if chip_y - max(0, rows - 1) * 26 - 11 < 12:
-                chip_y = 23 + max(0, rows - 1) * 26
-                badge_left = max(12, round(x - badge_width - 90))
-            self._draw_effect_badges(badges, badge_left, chip_y, badge_width)
+        layout = self._enemy_effect_layout(battle, enemy, x, foot_y, scale, badges)
+        self._draw_effect_badges(
+            badges, layout.left, layout.top, layout.width,
+            direction=layout.direction, row_step=layout.row_step,
+            badge_height=layout.badge_height,
+        )
         if boss:
             if main:
                 trait_y = foot_y + 17
