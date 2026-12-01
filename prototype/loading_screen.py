@@ -12,9 +12,8 @@ from ui import BattleScreen, HEIGHT, WIDTH
 class LoadingScreen:
     def __init__(self, asset_root: Path) -> None:
         self.background = p2d.load_image(str(asset_root / "images" / "start_screen.png"))
-        font_path = BattleScreen._find_font()
-        self.title_font = p2d.load_font(font_path, 28)
-        self.label_font = p2d.load_font(font_path, 17)
+        self.title_font = p2d.load_font(BattleScreen._font_path(asset_root, "title"), 28)
+        self.label_font = p2d.load_font(BattleScreen._font_path(asset_root, "ui"), 17)
 
     def draw(self, progress: float, message: str) -> None:
         p2d.clear_canvas()

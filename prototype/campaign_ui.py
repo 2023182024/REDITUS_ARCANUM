@@ -137,7 +137,7 @@ class CampaignScreen(BattleScreen):
         self._clear_page()
         image = self.cleared_start_image if self.title_cleared else self.start_screen_image
         image.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
-        self.text(720, 830, "REDITUS ARCANUM", 38, (0, 0, 0), centered=True)
+        self.text(720, 830, "REDITUS ARCANUM", 38, (0, 0, 0), centered=True, font_role="title")
         for rect, label, enabled, font_size in (
             (self.start_rect, "게임 시작", True, 26),
             (self.tutorial_rect, "튜토리얼", True, 20),
@@ -248,7 +248,7 @@ class CampaignScreen(BattleScreen):
         self.keyword_tooltips.clear()
         left, bottom, right, top = self.map_viewport
         map_center_x = (left + right) // 2
-        self.text(map_center_x, 919, floor_map.floor_title, 30, GOLD, centered=True)
+        self.text(map_center_x, 919, floor_map.floor_title, 30, GOLD, centered=True, font_role="heading")
         self._draw_coin_label(388, 925, str(coins), 17, GOLD)
         if relic_ids:
             relic_x = MAP_LAYOUT_LEFT + 12
@@ -535,7 +535,7 @@ class CampaignScreen(BattleScreen):
             self.line(x + 22, seal_y - 7, x + 26, seal_y - 12, TEXT)
             self.line(x + 26, seal_y - 12, x + 34, seal_y - 2, TEXT)
         self.image_stretched(self.map_nameplate, x - 90, y - 58, 180, 55)
-        self.text(x, y - 22, label, 21, SEPIA, centered=True)
+        self.text(x, y - 22, label, 21, SEPIA, centered=True, font_role="heading")
         status = {"available": "진행 가능", "cleared": "완료", "locked": "잠김"}[state]
         self.text(x, y - 40, f"{node.title} · {status}", 14, SEPIA, centered=True)
 
@@ -637,7 +637,7 @@ class CampaignScreen(BattleScreen):
             frame_id = card.ultimate_owner_id or character_id
             self._draw_card_illustration(frame_id, card, center_x, center_y, card_width, card_height)
             self.text(center_x, card_y + card_height + 18, source_name, 13, MUTED, centered=True)
-            self.text(center_x, card_y + card_height - 22 * content_scale, card.name, round(13 * content_scale), GOLD, centered=True)
+            self.text(center_x, card_y + card_height - 22 * content_scale, card.name, round(13 * content_scale), GOLD, centered=True, font_role="heading")
             self._draw_card_description(card, center_x, center_y, card_width, card_height)
             effect_color = MINT if card.status_key else MUTED
             display_power = card.power * PLAYER_CARD_DAMAGE_SCALE if card.source_enemy_id else card.power
@@ -801,7 +801,7 @@ class CampaignScreen(BattleScreen):
         scale = card_height / 188
         self._draw_card_rect(center_x, center_y, card_width, card_height, (31, 37, 50), inset=8)
         self._draw_card_illustration("enemy", new_card, center_x, center_y, card_width, card_height)
-        self.text(center_x, card_y + card_height - 22 * scale, new_card.name, round(13 * scale), GOLD, centered=True)
+        self.text(center_x, card_y + card_height - 22 * scale, new_card.name, round(13 * scale), GOLD, centered=True, font_role="heading")
         self._draw_card_description(
             new_card, center_x, center_y, card_width, card_height,
             lines=new_card.description.splitlines(),

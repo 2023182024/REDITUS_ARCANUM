@@ -84,8 +84,8 @@ class Noticeboard:
         name, role = data["name"].split(" · ", 1)
         accent = tuple(round(channel * 0.45) for channel in data["accent"])
 
-        def label(x, y, value, size, color=INK, *, right=False, bold=False):
-            image = screen._text_image(str(value), color, round(size / 0.76), bold=bold)
+        def label(x, y, value, size, color=INK, *, right=False, bold=False, font_role="ui"):
+            image = screen._text_image(str(value), color, round(size / 0.76), bold=bold, font_role=font_role)
             center = x - image.w / 2 if right else x + image.w / 2
             pose.image(image, center, y, image.w, image.h)
 
@@ -99,7 +99,7 @@ class Noticeboard:
         ratio = min(191 / portrait.w, 263 / portrait.h)
         pose.image(portrait, 118, 252, portrait.w * ratio, portrait.h * ratio)
         label(32, 43, role, 15, accent, bold=True)
-        label(32, 83, name, 36)
+        label(32, 83, name, 36, font_role="heading")
         label(222, 148, "고유 특성", 15, accent, bold=True)
         for index, line in enumerate(textwrap.wrap(data["trait"], width=14)):
             label(222, 178 + index * 22, line, 15)

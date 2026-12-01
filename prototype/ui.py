@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import os
 import time
 import textwrap
 from ctypes import byref, c_int
@@ -127,6 +126,11 @@ GOLD = (231, 190, 105)
 MINT = (112, 211, 178)
 CORAL = (231, 129, 119)
 BLUE = (116, 172, 226)
+FONT_FILES = {
+    "ui": ("SUIT-Medium.ttf", "SUIT-SemiBold.ttf"),
+    "heading": ("Hahmlet-SemiBold.ttf", "Hahmlet-Bold.ttf"),
+    "title": ("Cinzel-Bold.ttf", "Cinzel-Bold.ttf"),
+}
 BUFF_FILL = (39, 70, 104)
 BUFF_TEXT = (198, 226, 249)
 DEBUFF_FILL = (99, 58, 70)
@@ -284,14 +288,10 @@ class BattleScreen:
             "good": p2d.load_image(str(timing_ui_root / "good_zone.png")),
             "perfect": p2d.load_image(str(timing_ui_root / "perfect_zone.png")),
         }
-        self.font_file = self._find_font()
-        self.fonts = {
-            (size, False, 0): p2d.load_font(self.font_file, size)
-            for size in (9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 28)
-        }
+        self.fonts: dict[tuple[str, int, bool, int], p2d.Font] = {}
         if loading_progress:
             loading_progress(0.15, "전투 배경과 화면 요소 준비 중")
-        self.textures: dict[tuple[str, tuple[int, int, int], tuple[int, bool, int]], p2d.Image] = {}
+        self.textures: dict[tuple[str, tuple[int, int, int], tuple[str, int, bool, int]], p2d.Image] = {}
         self.card_description_layouts: dict[tuple[tuple[str, ...], int, int], list[str]] = {}
         self.card_description_scroll_since: dict[tuple[int, tuple[str, ...]], float] = {}
         self.portraits: dict[str, p2d.Image] = {}
@@ -434,31 +434,29 @@ class BattleScreen:
         self.last_player_party_positions: dict[str, tuple[int, int]] = {}
 
     @staticmethod
-    def _find_font() -> str:
-        windows = Path(os.environ.get("WINDIR", r"C:\Windows"))
-        for name in ("malgun.ttf", "malgunsl.ttf", "arial.ttf"):
-            path = windows / "Fonts" / name
-            if path.exists():
-                return str(path)
-        raise FileNotFoundError("Windows Korean font not found (expected C:\\Windows\\Fonts\\malgun.ttf).")
+    def _font_path(asset_root: Path, role: str, bold: bool = False) -> str:
+        return str(asset_root / "fonts" / FONT_FILES[role][int(bold)])
+
+    def _font(self, role: str, size: int, bold: bool = False, outline: int = 0) -> p2d.Font:
+        key = (role, size, bold, outline)
+        if key not in self.fonts:
+            font = p2d.load_font(self._font_path(self.asset_root, role, bold), size)
+            if outline:
+                p2d.TTF_SetFontOutline(font.font, outline)
+            self.fonts[key] = font
+        return self.fonts[key]
 
     def _text_image(
-        self, text: str, color: tuple[int, int, int], size: int, *, bold: bool = False, outline: int = 0,
+        self, text: str, color: tuple[int, int, int], size: int, *, bold: bool = False,
+        outline: int = 0, font_role: str = "ui",
     ) -> p2d.Image:
         size = max(9, round(size * 0.76))
-        font_key = (size, bold, outline)
+        font_key = (font_role, size, bold, outline)
         key = (text, color, font_key)
         image = self.textures.get(key)
         if image:
             return image
-        if font_key not in self.fonts:
-            font = p2d.load_font(self.font_file, size)
-            if bold:
-                p2d.TTF_SetFontStyle(font.font, p2d.TTF_STYLE_BOLD)
-            if outline:
-                p2d.TTF_SetFontOutline(font.font, outline)
-            self.fonts[font_key] = font
-        font = self.fonts[font_key]
+        font = self._font(font_role, size, bold, outline)
         surface = p2d.TTF_RenderUTF8_Blended(font.font, text.encode("utf-8"), p2d.SDL_Color(*color))
         if not surface:
             raise RuntimeError(f"Could not render text: {text}")
@@ -470,10 +468,13 @@ class BattleScreen:
         self.textures[key] = image
         return image
 
-    def text(self, x: float, y: float, value: str, size: int = 16, color: tuple[int, int, int] = TEXT, centered: bool = False) -> None:
+    def text(
+        self, x: float, y: float, value: str, size: int = 16,
+        color: tuple[int, int, int] = TEXT, centered: bool = False, *, font_role: str = "ui",
+    ) -> None:
         if value == "":
             return
-        image = self._text_image(str(value), color, size)
+        image = self._text_image(str(value), color, size, font_role=font_role)
         center_x = x if centered else x + image.w / 2
         image.draw(center_x * SCALE_X, y * SCALE_Y, image.w, image.h)
 
@@ -845,10 +846,7 @@ class BattleScreen:
         content_scale = height / 188
         size = max(9, round(11 * content_scale))
         font_size = max(9, round(size * 0.76))
-        font_key = (font_size, False, 0)
-        if font_key not in self.fonts:
-            self.fonts[font_key] = p2d.load_font(self.font_file, font_size)
-        font = self.fonts[font_key].font
+        font = self._font("ui", font_size).font
 
         render_scale = min(SCALE_X, SCALE_Y)
         screen_width = width * render_scale
@@ -940,9 +938,9 @@ class BattleScreen:
         self, x: float, y: float, card: SkillCard, size: int, color: tuple[int, int, int],
     ) -> None:
         if not card.source_enemy_id:
-            stroke = self._text_image(card.name, INK, size, outline=1)
+            stroke = self._text_image(card.name, INK, size, outline=1, font_role="heading")
             stroke.draw(x * SCALE_X, y * SCALE_Y)
-        self.text(x, y, card.name, size, color, centered=True)
+        self.text(x, y, card.name, size, color, centered=True, font_role="heading")
 
     def _draw_ultimate_card_glow(
         self, card: SkillCard, center_x: float, center_y: float, width: int, height: int,
@@ -1137,7 +1135,7 @@ class BattleScreen:
         left, bottom, right, field_top = BATTLEFIELD
         self.rect(left, bottom, right - left, field_top - bottom, (54, 66, 86), filled=False)
         stage_title = battle.final_boss.title if battle.final_boss else f"{floor_number}층 · 전투"
-        self.text(48, field_top - 20, stage_title, 16, MUTED)
+        self.text(48, field_top - 20, stage_title, 16, MUTED, font_role="heading")
         self.line(270, 187, 1170, 187, (44, 57, 77))
 
         self.party_display_positions = self._party_display_positions(battle)
