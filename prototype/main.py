@@ -58,7 +58,6 @@ def main() -> None:
         clear_history = clear_turn_records(project_root)
         record_page = 0
         offers: list[str] = []
-        hovered_notice_id: str | None = None
         departure_started_at: float | None = None
         selected_character_id: str | None = None
         floor_map: FloorOne | FloorTwo | None = None
@@ -124,9 +123,7 @@ def main() -> None:
             nonlocal map_scroll_y, map_notice, map_notice_until, coins, reward_coins_paid
             nonlocal level_up_from_reward, pending_trait_character_id, pending_trait_notice
             nonlocal counted_battle, completed_turns, final_clear_turns
-            nonlocal hovered_notice_id
             screen.close_deck_preview()
-            hovered_notice_id = None
             departure_started_at = None
             selected_character_id = None
             floor_map = None
@@ -629,13 +626,7 @@ def main() -> None:
                     x = round(event.x / SCALE_X)
                     y = round((HEIGHT - event.y) / SCALE_Y)
                     screen.mouse_position = (x, y)
-                    if mode == "select":
-                        hit = None if screen.deck_preview_character_id else screen.noticeboard.candidate_at(offers, x, y)
-                        hovered = hit[0] if hit else None
-                        if hovered is not None and hovered != hovered_notice_id:
-                            screen.sfx_events.append("paper_hover")
-                        hovered_notice_id = hovered
-                    elif mode == "map" and floor_map and map_scroll_dragging:
+                    if mode == "map" and floor_map and map_scroll_dragging:
                         map_scroll_y = screen.map_scroll_from_thumb_bottom(
                             y - map_scroll_drag_offset, floor_map
                         )
@@ -734,8 +725,9 @@ def main() -> None:
                             character_id, deck_link = hit
                             if deck_link:
                                 screen.toggle_deck_preview(character_id)
-                            else:
+                            elif selected_character_id != character_id:
                                 selected_character_id = character_id
+                                screen.sfx_events.append("paper_select")
                         elif screen.confirm_selection_clicked(x, y) and selected_character_id:
                             departure_started_at = time.monotonic()
                             screen.sfx_events.append("paper_tear")
