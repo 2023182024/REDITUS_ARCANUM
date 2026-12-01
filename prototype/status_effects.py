@@ -1,4 +1,4 @@
-"""Status effects used by the REDITUS ARCANUM battle prototype."""
+"""Combat status effects for REDITUS ARCANUM."""
 
 from __future__ import annotations
 

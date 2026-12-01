@@ -1,4 +1,4 @@
-"""Launch the REDITUS ARCANUM Pico2D battle-stage prototype."""
+"""Launch REDITUS ARCANUM."""
 
 from __future__ import annotations
 
