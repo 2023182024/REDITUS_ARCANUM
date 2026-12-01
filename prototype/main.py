@@ -1031,7 +1031,7 @@ def main() -> None:
                     decks, tutorial_character_cursor, 0, 1,
                 )
             elif mode == "tutorial_complete" and tutorial and battle:
-                screen.draw(battle, now, 1)
+                screen.draw(battle, now, 1, present=False, show_round_intro=False)
                 screen.draw_tutorial_dialog(tutorial.text, tutorial.page, len(tutorial.pages))
             elif mode == "final_credits":
                 screen.draw_final_credits(final_clear_turns)
@@ -1189,10 +1189,16 @@ def main() -> None:
                 battle.update(now)
                 if tutorial:
                     tutorial.sync()
-                screen.draw(battle, now, floor_map.floor_number if floor_map else 1)
+                tutorial_popup = bool(tutorial and tutorial.open)
+                tutorial_order_hint = bool(tutorial and tutorial.battle.await_order_click and not tutorial_popup)
+                screen.draw(
+                    battle, now, floor_map.floor_number if floor_map else 1,
+                    present=not (tutorial_popup or tutorial_order_hint),
+                    show_round_intro=not tutorial_popup,
+                )
                 if tutorial and tutorial.open:
                     screen.draw_tutorial_dialog(tutorial.text, tutorial.page, len(tutorial.pages))
-                elif tutorial and tutorial.battle.await_order_click:
+                elif tutorial_order_hint:
                     screen.draw_tutorial_order_hint()
                 if tutorial and battle.phase == "victory" and tutorial.victory_explained and not tutorial.open:
                     mode = "tutorial_reward"

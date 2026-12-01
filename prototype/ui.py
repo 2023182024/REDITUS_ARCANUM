@@ -509,7 +509,10 @@ class BattleScreen:
         self.rect(x, y, w, h, fill)
         self.rect(x, y, w, h, border, filled=False)
 
-    def draw(self, battle: Battle, now: float, floor_number: int = 1) -> None:
+    def draw(
+        self, battle: Battle, now: float, floor_number: int = 1, *,
+        present: bool = True, show_round_intro: bool = True,
+    ) -> None:
         self._sync_card_sfx(battle)
         if self.pose_encounter is not battle.enemies:
             self.pose_encounter = battle.enemies
@@ -530,9 +533,10 @@ class BattleScreen:
             self._draw_selected_target_card(battle, now)
         self._draw_returning_card_motions(battle, now)
         self._draw_keyword_tooltip()
-        if battle.phase == "round_intro":
+        if show_round_intro and battle.phase == "round_intro":
             self._draw_round_intro(battle, now)
-        p2d.update_canvas()
+        if present:
+            p2d.update_canvas()
 
     def _sync_card_sfx(self, battle: Battle) -> None:
         if self._sfx_battle is not battle:
