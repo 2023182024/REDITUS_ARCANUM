@@ -127,6 +127,9 @@ GOLD = (231, 190, 105)
 MINT = (112, 211, 178)
 CORAL = (231, 129, 119)
 BLUE = (116, 172, 226)
+BUFF_FILL = (39, 70, 104)
+BUFF_TEXT = (198, 226, 249)
+DEBUFF_FILL = (99, 58, 70)
 STUN_IMMUNITY_LABEL = "기절 면역"
 
 # Portrait details in the loaded sprite, measured from its top-left (x, y, width, height).
@@ -202,6 +205,13 @@ COMMON_CARD_ILLUSTRATION_FILES = {
     "도발": "dobal.png", "호신술": "guard.png", "함성": "yell.png",
     "응급 처치": "heal.png", "자신감": "halsuida.png", "공격": "attack.png",
 }
+
+
+@dataclass(frozen=True)
+class EffectBadge:
+    title: str
+    description: str
+    beneficial: bool
 
 
 @dataclass(frozen=True)
@@ -587,33 +597,87 @@ class BattleScreen:
             image = self._text_image(label, color, 56, bold=True, outline=outline)
             image.draw(WIDTH // 2, HEIGHT // 2, round(image.w * scale), round(image.h * scale))
 
-    def _draw_chip(self, x: int, y: int, title: str, fill: tuple[int, int, int]) -> None:
-        self.panel(x, y - 13, 55, 26, fill, fill)
-        self.text(x + 27, y, title, 14, TEXT, centered=True)
-
-    def _draw_status_chip(self, x: int, y: int, effect, fill: tuple[int, int, int]) -> int:
-        title = effect.badge_text
-        width = max(64, 16 + len(title) * 10)
-        rect = (x, y - 14, x + width, y + 14)
-        self.panel(x, y - 14, width, 28, fill, fill)
-        self.text(x + width / 2, y, title, 12, TEXT, centered=True)
+    @staticmethod
+    def _effect_badges(battle: Battle, unit: Combatant) -> list[EffectBadge]:
         descriptions = {
-            "bleed": f"턴 종료 시 {int(effect.amount)} 피해를 받고, 턴 수가 1 감소합니다.",
-            "weak": f"다음 공격의 공격력이 {int(effect.amount * 100)}% 감소합니다.",
-            "slow": f"남은 턴 동안 속도가 {int(effect.amount)} 감소합니다.",
-            "stun": "다음 행동을 건너뜁니다.",
-            "vulnerable": f"다음 피격 피해가 {int(effect.amount * 100)}% 증가하고, 피격 후 해제됩니다.",
-            "immunity": "다음 피해를 1회 무효화합니다.",
-            "rest_lock": "휴식할 수 없습니다. 턴 종료 시 턴 수가 1 감소합니다.",
-            "blind": "맹목을 건 상대만 공격할 수 있습니다. 그 상대가 쓰러지면 해제됩니다.",
-            "time_stop": "다음 턴 동안 속도가 1이 됩니다." if effect.turns == 2 else "이번 턴 속도가 1입니다.",
-            "swan_watch": "다음 행동에 공격하면 손패를 1장 잃습니다.",
-            "swan_control": "다음 턴이 시작되면 기절합니다.",
-            "swan_hide": "다른 적이 살아 있는 동안 보스 본체를 공격 대상으로 고를 수 없습니다.",
-            "swan_fear": f"판정 구간 너비가 평소의 {effect.amount:.0%}로 좁아집니다.",
+            "bleed": lambda effect: f"턴 종료 시 {int(effect.amount)} 피해를 받고, 턴 수가 1 감소합니다.",
+            "weak": lambda effect: f"다음 공격의 공격력이 {int(effect.amount * 100)}% 감소합니다.",
+            "slow": lambda effect: f"남은 턴 동안 속도가 {int(effect.amount)} 감소합니다.",
+            "stun": lambda effect: "다음 행동을 건너뜁니다.",
+            "vulnerable": lambda effect: f"다음 피격 피해가 {int(effect.amount * 100)}% 증가하고, 피격 후 해제됩니다.",
+            "immunity": lambda effect: "다음 피해를 1회 무효화합니다.",
+            "rest_lock": lambda effect: "휴식할 수 없습니다. 턴 종료 시 턴 수가 1 감소합니다.",
+            "blind": lambda effect: "맹목을 건 상대만 공격할 수 있습니다. 그 상대가 쓰러지면 해제됩니다.",
+            "time_stop": lambda effect: "다음 턴 동안 속도가 1이 됩니다." if effect.turns == 2 else "이번 턴 속도가 1입니다.",
+            "swan_watch": lambda effect: "다음 행동에 공격하면 손패를 1장 잃습니다.",
+            "swan_control": lambda effect: "다음 턴이 시작되면 기절합니다.",
+            "swan_hide": lambda effect: "다른 적이 살아 있는 동안 보스 본체를 공격 대상으로 고를 수 없습니다.",
+            "swan_fear": lambda effect: f"판정 구간 너비가 평소의 {effect.amount:.0%}로 좁아집니다.",
         }
-        self.keyword_tooltips.append((rect, title, descriptions[effect.key]))
-        return width
+        badges = [
+            EffectBadge(effect.badge_text, descriptions[effect.key](effect), effect.key == "immunity")
+            for effect in unit.statuses.snapshot()
+        ]
+        guard = battle.guard_reduction_by_id.get(unit.unit_id)
+        if guard and guard[0] == battle.round:
+            badges.append(EffectBadge(
+                f"방호 {guard[1]:.0%}", f"이번 턴에 받는 피해가 {guard[1]:.0%} 감소합니다.", True,
+            ))
+        if isinstance(unit, PlayerCharacter) and unit.unit_id == "D" and unit.perfect_stacks:
+            badges.append(EffectBadge(
+                f"P+{unit.perfect_stacks}",
+                f"PERFECT 중첩 {unit.perfect_stacks}회로 공격력이 증가합니다.", True,
+            ))
+        if isinstance(unit, Enemy) and unit.statuses.stun_immune:
+            main_boss = bool(battle.final_boss and unit is battle.final_boss.boss)
+            badges.insert(0, EffectBadge(
+                "기절 · 손실 면역" if main_boss else STUN_IMMUNITY_LABEL,
+                "본체는 기절과 손패 손실의 영향을 받지 않습니다." if main_boss else
+                "기절 효과를 막습니다. 기절을 부여하는 공격의 피해는 그대로 받습니다.",
+                True,
+            ))
+        if battle.final_boss and unit is battle.final_boss.boss:
+            boss = battle.final_boss
+            if boss.stage == 2 and any(
+                ally.alive and ally.unit_id == BASILEUS_ID for ally in boss.enemies[1:]
+            ):
+                badges.append(EffectBadge("바실리우스 결계", "본체가 받는 피해가 99.99% 감소합니다.", True))
+            badges.extend(
+                EffectBadge(f"{name} {turns}턴", description, True)
+                for name, description, turns in boss.active_support_effects(battle.round)
+            )
+        return badges
+
+    @staticmethod
+    def _layout_effect_badges(
+        badges: list[EffectBadge], left: int, top: int, max_width: int, *,
+        row_step: int = 26, direction: int = -1,
+    ) -> list[tuple[EffectBadge, tuple[int, int, int, int]]]:
+        placements = []
+        x, row = left, 0
+        for badge in badges:
+            width = min(max_width, max(64, 14 + len(badge.title) * 8))
+            if x > left and x + width > left + max_width:
+                x, row = left, row + 1
+            y = top + direction * row * row_step
+            placements.append((badge, (x, y - 11, x + width, y + 11)))
+            x += width + 5
+        return placements
+
+    def _draw_effect_badges(
+        self, badges: list[EffectBadge], left: int, top: int, max_width: int, *,
+        direction: int = -1,
+    ) -> None:
+        for badge, rect in self._layout_effect_badges(
+            badges, left, top, max_width, direction=direction,
+        ):
+            x1, y1, x2, y2 = rect
+            fill = BUFF_FILL if badge.beneficial else DEBUFF_FILL
+            border = BLUE if badge.beneficial else fill
+            self.panel(x1, y1, x2 - x1, y2 - y1, fill, border)
+            self.text((x1 + x2) / 2, (y1 + y2) / 2, badge.title, 11,
+                      BUFF_TEXT if badge.beneficial else TEXT, centered=True)
+            self.keyword_tooltips.append((rect, badge.title, badge.description))
 
     def _draw_keyword_tooltip(self) -> None:
         mouse_x, mouse_y = self.mouse_position
@@ -1206,19 +1270,7 @@ class BattleScreen:
                 MUTED,
                 centered=True,
             )
-            effects = hero.statuses.snapshot()[:1]
-            status_width = 0
-            for index, effect in enumerate(effects):
-                status_width = self._draw_status_chip(
-                    info_x - 31 + index * 70, display_y - 34, effect, (99, 58, 70)
-                )
-            if hero.unit_id == "D" and hero.perfect_stacks:
-                self._draw_chip(
-                    info_x - 31 + (status_width + 7 if effects else 0),
-                    display_y - 34,
-                    f"P+{hero.perfect_stacks}",
-                    (99, 81, 43),
-                )
+            self._draw_effect_badges(self._effect_badges(battle, hero), 14, display_y - 34, 158)
 
     @staticmethod
     def _is_attack_sprite_playing(battle: Battle, hero: PlayerCharacter, now: float) -> bool:
@@ -1280,8 +1332,13 @@ class BattleScreen:
         portrait_bottom = display_y - 82.5 * visual_scale
         panel_top = round(portrait_bottom - 12)
         compact = battle.final_boss is not None
-        panel_height, panel_width = (94, 164) if compact else (116, 230)
-        left = display_x - panel_width // 2
+        base_height, panel_width = (94, 176) if compact else (116, 230)
+        badges = self._effect_badges(battle, hero)
+        rows = len({rect[1] for _, rect in self._layout_effect_badges(
+            badges, 0, 0, panel_width - 18,
+        )})
+        panel_height = base_height + max(0, rows - 1) * 26
+        left = display_x - panel_width // 2 + (10 if compact else 0)
         bottom = panel_top - panel_height
         self.panel(left, bottom, panel_width, panel_height, (18, 24, 37), hero.accent)
         self.text(display_x, panel_top - (12 if compact else 20), hero.name, 14 if compact else 17, hero.accent, centered=True)
@@ -1296,12 +1353,9 @@ class BattleScreen:
             MUTED,
             centered=True,
         )
-        effects = hero.statuses.snapshot()[:1]
-        if effects:
-            status_x = left + (9 if compact else panel_width - 145)
-            self._draw_status_chip(status_x, bottom + 14, effects[0], (99, 58, 70))
-        if hero.unit_id == "D" and hero.perfect_stacks:
-            self._draw_chip(left + panel_width - 65, bottom + 14, f"P+{hero.perfect_stacks}", (99, 81, 43))
+        self._draw_effect_badges(
+            badges, left + 9, panel_top - (80 if compact else 102), panel_width - 18,
+        )
 
     def _draw_incoming_target_arrow(self, battle: Battle) -> None:
         target = battle.incoming_target
@@ -1361,20 +1415,20 @@ class BattleScreen:
         self._bar(x - 66 * scale, foot_y - bar_offset * scale, 132 * scale, 9 * scale, enemy.hp / enemy.max_hp, CORAL)
         stats = f"HP {enemy.hp}/{enemy.max_hp} · ATK {round(battle.effective_attack(enemy))} · SPD {self._speed_label(battle, enemy)}"
         self.text(x, foot_y - 64 * scale, stats, 11 * scale, MUTED, centered=True)
-        chip_y = foot_y - 91 * scale
-        if enemy.statuses.stun_immune:
-            label = "기절 · 손실 면역" if boss and enemy is boss.boss else STUN_IMMUNITY_LABEL
-            width = 154 if boss and enemy is boss.boss else 104
-            self.panel(x - width // 2, chip_y - 15, width, 30, INK, GOLD)
-            self.text(x, chip_y, label, 16, GOLD, centered=True)
-            self.keyword_tooltips.append((
-                (x - width // 2, chip_y - 15, x + width // 2, chip_y + 15), label,
-                "본체는 기절과 손패 손실의 영향을 받지 않습니다." if label != STUN_IMMUNITY_LABEL else
-                "기절 효과를 막습니다. 기절을 부여하는 공격의 피해는 그대로 받습니다.",
-            ))
-            chip_y -= 36
-        for i, effect in enumerate(enemy.statuses.snapshot()[:2]):
-            self._draw_status_chip(x - 61 + i * 91, chip_y, effect, (110, 57, 68))
+        badges = self._effect_badges(battle, enemy)
+        badge_width = 300
+        badge_left = min(DESIGN_WIDTH - badge_width - 12, max(12, round(x - badge_width / 2)))
+        if main:
+            self._draw_effect_badges(badges, badge_left, foot_y + 53, badge_width, direction=1)
+        else:
+            chip_y = round(foot_y - 91 * scale)
+            rows = len({rect[1] for _, rect in self._layout_effect_badges(
+                badges, 0, 0, badge_width,
+            )})
+            if chip_y - max(0, rows - 1) * 26 - 11 < 12:
+                chip_y = 23 + max(0, rows - 1) * 26
+                badge_left = max(12, round(x - badge_width - 90))
+            self._draw_effect_badges(badges, badge_left, chip_y, badge_width)
         if boss:
             if main:
                 trait_y = foot_y + 17
@@ -1407,11 +1461,8 @@ class BattleScreen:
         boss = battle.final_boss
         if enemy is boss.boss and enemy.alive:
             reduction = sum(ally.alive for ally in boss.enemies[1:]) * 10
-            texts = [f"서브 유닛 방호 {reduction}%"]
+            label = f"서브 유닛 방호 {reduction}%"
             active_effects = boss.active_support_effects(battle.round)
-            if active_effects:
-                texts.append(" · ".join(label for label, _, _ in active_effects))
-            label = " / ".join(texts)
             detail_lines = ["서브 유닛이 생존한 수에 비례해 본체의 받는 피해가 감소합니다."]
             if boss.stage == 2 and any(
                 ally.alive and ally.unit_id == BASILEUS_ID for ally in boss.enemies[1:]
@@ -1431,8 +1482,9 @@ class BattleScreen:
         else:
             return
         width = max(138, len(label) * 12 + 16)
-        self.panel(x - width // 2, y - 12, width, 24, INK, CORAL)
-        self.text(x, y, label, 13, GOLD, centered=True)
+        buff = enemy is boss.boss and enemy.alive
+        self.panel(x - width // 2, y - 12, width, 24, INK, BLUE if buff else CORAL)
+        self.text(x, y, label, 13, BUFF_TEXT if buff else GOLD, centered=True)
         self.keyword_tooltips.append(((x - width // 2, y - 12, x + width // 2, y + 12), label, detail))
 
     def _draw_qliphoth_wings(self, boss, enemy: Enemy, now: float) -> None:
