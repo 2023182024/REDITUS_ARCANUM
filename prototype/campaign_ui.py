@@ -137,7 +137,11 @@ class CampaignScreen(BattleScreen):
         self._clear_page()
         image = self.cleared_start_image if self.title_cleared else self.start_screen_image
         image.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
-        self.text(720, 830, "REDITUS ARCANUM", 38, (0, 0, 0), centered=True, font_role="title")
+        title = "REDITUS ARCANUM"
+        title_x, title_y, title_size = 720, 892, 58
+        outline = self._text_image(title, (10, 13, 22), title_size, outline=5, font_role="title")
+        outline.draw(round(title_x * SCALE_X), round((title_y - 2) * SCALE_Y), outline.w, outline.h)
+        self.text(title_x, title_y, title, title_size, (255, 240, 203), centered=True, font_role="title")
         for rect, label, enabled, font_size in (
             (self.start_rect, "게임 시작", True, 26),
             (self.tutorial_rect, "튜토리얼", True, 20),
