@@ -227,7 +227,11 @@ def _scale_returning_enemies(enemies: list[Enemy], origin_floor: int) -> list[En
         enemy.hp *= multiplier
         enemy.max_hp *= multiplier
         enemy.attack *= multiplier
-        enemy.speed *= multiplier
+        enemy.speed *= multiplier * 3 / 4
+        enemy.hp = int(enemy.hp)
+        enemy.max_hp = int(enemy.max_hp)
+        enemy.attack = int(enemy.attack)
+        enemy.speed = int(enemy.speed)
     return enemies
 
 
