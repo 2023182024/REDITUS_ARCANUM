@@ -4,9 +4,12 @@
 
 ## 실행
 
-Python과 `pico2d`를 준비한 뒤 저장소 루트에서 실행합니다.
+64비트 Windows에서는 `run_game.bat`를 실행합니다. Python과 `pico2d`는 프로젝트의 `runtime` 폴더에 포함되어 있어 별도 설치가 필요하지 않습니다. 게임 폴더 전체를 함께 복사해야 합니다.
+
+개발 환경에서 직접 실행하려면 다음 명령을 사용합니다.
 
 ```powershell
+python -m pip install -r prototype/requirements.txt
 python prototype/main.py
 ```
 
