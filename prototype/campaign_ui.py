@@ -85,9 +85,9 @@ class CampaignScreen(BattleScreen):
         self.map_seals = p2d.load_image(str(map_art / "seals.png"))
         self.map_binding = p2d.load_image(str(map_art / "binding.png"))
         self.map_nameplate = p2d.load_image(str(map_art / "nameplate.png"))
-        self.start_rect = (535, 380, 905, 465)
-        self.tutorial_rect = (535, 278, 710, 348)
-        self.records_rect = (730, 278, 905, 348)
+        self.start_rect = (535, 310, 905, 395)
+        self.tutorial_rect = (535, 208, 710, 278)
+        self.records_rect = (730, 208, 905, 278)
         self.noticeboard = Noticeboard(asset_root)
         self.confirm_rect = (566, 35, 874, 105)
         self.map_character_rects: dict[str, tuple[int, int, int, int]] = {}
