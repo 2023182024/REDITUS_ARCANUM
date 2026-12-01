@@ -14,8 +14,8 @@ LESSON_PAGES = {
     1: (
         "어서 오세요! 아델린과 함께 전투의 가장 기본인 카드 공격부터 연습해 볼게요.",
         "손패에서 공격 카드를 고르고 강철 감시자를 선택하면 타이밍 게이지가 나타납니다.",
-        "움직이는 표시가 청록색 GOOD 구간에 들어왔을 때 스페이스바를 눌러 주세요.",
-        "첫 턴에는 GOOD을 직접 맞혀야 넘어가므로, 다른 판정이 나오면 부담 없이 다시 시도해 보세요.",
+        "움직이는 표시가 청록색 GOOD 또는 금빛 PERFECT 구간에 들어왔을 때 스페이스바를 눌러 주세요.",
+        "첫 턴에는 GOOD이나 PERFECT를 맞히면 넘어가므로, MISS가 나오면 부담 없이 다시 시도해 보세요.",
     ),
     2: (
         "좋아요! 이번에는 더 좁은 금빛 PERFECT 구간을 노려 공격해 보세요.",
@@ -33,12 +33,12 @@ LESSON_PAGES = {
         "아델린의 차례에 휴식 버튼을 눌러야 다음 학습 단계로 넘어갈 수 있어요.",
     ),
     5: (
-        "네이라와 카르미나까지 합류했어요! 이번 턴은 속도를 잠시 조정해 아델린 → 네이라 → 루미엘 → 카르미나 순서로 움직여요.",
+        "네이라와 카르미나까지 합류했어요! 이번 턴은 속도를 잠시 조정해 아델린 → 강철 감시자 → 네이라 → 루미엘 → 카르미나 순서로 움직여요.",
         "아델린은 판정 구간이 넓어 타이밍 공격을 안정적으로 성공시키기 좋아요.",
         "네이라는 방어를 PERFECT로 맞히면 피해를 완전히 회피해요.",
         "루미엘은 휴식할 때 카드를 한 장 더 뽑아 손패를 빠르게 채워요.",
         "카르미나는 PERFECT 판정을 거듭할수록 공격력이 높아져요.",
-        "각자의 장점을 확인할 수 있도록 이번 턴에는 감시자가 쉬어 갑니다.",
+        "아델린의 행동이 끝나면 감시자가 루미엘을 공격해요. 적의 공격 대상을 가리키는 화살표를 살펴보고 방어 타이밍을 맞혀 보세요.",
     ),
     6: (
         "이제 자유 전투예요! 감시자와 아군의 체력을 모두 회복하고 실제 전투처럼 진행할게요.",
@@ -88,11 +88,13 @@ class TutorialBattle(Battle):
             self.original_speeds = {hero.unit_id: hero.speed for hero in self.party}
             for hero, speed in zip(self.party, (140, 130, 120, 110)):
                 hero.speed = speed
+            self.enemies[0].speed = 135
         elif self.round == 6:
             for hero in self.party:
                 hero.speed = self.original_speeds.get(hero.unit_id, hero.speed)
                 hero.hp = hero.max_hp
                 hero.clear_battle_effects()
+            self.enemies[0].speed = 90
             self.next_speed_adjustments.clear()
             self.pending_speed_bonus_ids.clear()
         if self.round <= 6:
@@ -103,10 +105,17 @@ class TutorialBattle(Battle):
         super()._begin_round()
 
     def _prepare_actor(self) -> None:
-        if self.round in (1, 5):
+        if self.round == 1:
             while self.order_index < len(self.order) and isinstance(self.order[self.order_index].actor, Enemy):
                 self.order_index += 1
         super()._prepare_actor()
+
+    def _weighted_enemy_target(self, targets: list[PlayerCharacter]) -> PlayerCharacter:
+        if self.round == 5:
+            lumiel = next((hero for hero in targets if hero.unit_id == "C"), None)
+            if lumiel is not None:
+                return lumiel
+        return super()._weighted_enemy_target(targets)
 
     def _end_round(self) -> None:
         super()._end_round()
@@ -136,7 +145,7 @@ class TutorialBattle(Battle):
 
     def _resolve_player_attack(self, quality: str) -> None:
         if self.round in (1, 2):
-            self.attack_lesson_passed = quality == ("GOOD" if self.round == 1 else "PERFECT")
+            self.attack_lesson_passed = quality in ("GOOD", "PERFECT") if self.round == 1 else quality == "PERFECT"
         super()._resolve_player_attack(quality)
 
     def _resolve_enemy_attack(self, quality: str) -> None:
@@ -177,7 +186,7 @@ class TutorialBattle(Battle):
                 self.attack_target = None
                 self.phase = "player"
                 self.enemies[0].hp = self.enemies[0].max_hp
-                goal = "GOOD" if self.round == 1 else "PERFECT"
+                goal = "GOOD 또는 PERFECT" if self.round == 1 else "PERFECT"
                 self.tutorial_feedback = f"이번에는 {goal} 판정을 맞혀 볼까요? 카드를 다시 골라 천천히 시도해 보세요."
                 return
             if self.round == 2 and self.incoming_skill is not None and not self.defense_lesson_passed:

@@ -16,6 +16,17 @@ class TutorialTest(unittest.TestCase):
         while guide.open:
             guide.next()
 
+    def test_first_turn_perfect_also_advances(self):
+        battle = TutorialBattle()
+        battle.update(battle.round_intro_until + 0.01)
+        hero = battle.active
+        card = hero.hand[0]
+        battle.select_card(hero, card)
+        battle.begin_attack(hero, card, battle.enemies[0])
+        battle._resolve_timing("PERFECT")
+        battle.update(battle.result_until + 0.01)
+        self.assertEqual((battle.round, battle.phase), (2, "round_intro"))
+
     def test_timing_lessons_repeat_until_required_results(self):
         battle = TutorialBattle()
         guide = TutorialGuide(battle)
@@ -89,7 +100,13 @@ class TutorialTest(unittest.TestCase):
         battle._prepare_actor()
         self.assertEqual(battle.round, 5)
         self.assertEqual([entry.actor.unit_id for entry in battle.order],
-                         ["A", "B", "C", "D", "iron_watcher"])
+                         ["A", "iron_watcher", "B", "C", "D"])
+        battle.update(battle.round_intro_until + 0.01)
+        self.assertEqual(battle.active.unit_id, "A")
+        battle.order_index = 1
+        battle._prepare_actor()
+        self.assertEqual(battle.phase, "enemy_skill_reveal")
+        self.assertEqual(battle.incoming_target.unit_id, "C")
         for hero in battle.party:
             battle._receive_hit(hero, 9999)
             self.assertEqual(hero.hp, 1)
