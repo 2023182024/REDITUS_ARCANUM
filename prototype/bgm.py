@@ -47,6 +47,8 @@ def scene_track(
         return "final_clear"
     if mode in ("title", "select", "records"):
         return "cleared_title" if title_cleared else "title"
+    if mode in ("tutorial_reward", "tutorial_reward_target", "tutorial_complete"):
+        return "winter"
     if mode == "battle":
         if encounter_id == ENCOUNTER_ID:
             return "final2" if boss_stage == 2 or battle_phase == "boss_revival" else "final1"

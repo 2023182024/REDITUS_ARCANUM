@@ -465,7 +465,7 @@ class Battle:
                 self._note(f"{actor.name}의 차례입니다. 카드를 고르거나 휴식하세요.")
                 return
             if (
-                not self.encounter_id.startswith("floor3_")
+                not self.encounter_id.startswith("floor3_") and self.encounter_id != "tutorial"
                 and entry.actions_this_round == 1 and self.rng.random() < 0.12
             ):
                 self._note(f"{actor.name} · 전열을 살피며 행동을 멈췄습니다.")

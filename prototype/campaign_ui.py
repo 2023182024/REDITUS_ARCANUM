@@ -88,6 +88,8 @@ class CampaignScreen(BattleScreen):
         self.start_rect = (535, 144, 905, 229)
         self.tutorial_rect = (535, 42, 710, 112)
         self.records_rect = (730, 42, 905, 112)
+        self.tutorial_prev_rect = (370, 319, 570, 385)
+        self.tutorial_next_rect = (870, 319, 1070, 385)
         self.noticeboard = Noticeboard(asset_root)
         self.confirm_rect = (566, 35, 874, 105)
         self.map_character_rects: dict[str, tuple[int, int, int, int]] = {}
@@ -138,7 +140,7 @@ class CampaignScreen(BattleScreen):
         self.text(720, 830, "REDITUS ARCANUM", 38, (0, 0, 0), centered=True)
         for rect, label, enabled, font_size in (
             (self.start_rect, "게임 시작", True, 26),
-            (self.tutorial_rect, "튜토리얼 · 준비 중", False, 17),
+            (self.tutorial_rect, "튜토리얼", True, 20),
             (self.records_rect, "기록", True, 20),
         ):
             left, bottom, right, top = rect
@@ -1267,6 +1269,37 @@ class CampaignScreen(BattleScreen):
 
     def title_records_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.records_rect)
+
+    def title_tutorial_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.tutorial_rect)
+
+    def tutorial_previous_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.tutorial_prev_rect)
+
+    def tutorial_next_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.tutorial_next_rect)
+
+    def draw_tutorial_dialog(self, sentence: str, page: int, total: int) -> None:
+        self.panel(255, 280, 930, 410, (24, 30, 45), GOLD)
+        self.text(720, 635, "전투 튜토리얼", 26, GOLD, centered=True)
+        for index, line in enumerate(textwrap.wrap(sentence, width=43)):
+            self.text(720, 546 - index * 36, line, 19, TEXT, centered=True)
+        self.text(720, 404, f"{page + 1} / {total}", 14, MUTED, centered=True)
+        for rect, label, enabled in (
+            (self.tutorial_prev_rect, "이전", page > 0),
+            (self.tutorial_next_rect, "다음" if page + 1 < total else "확인", True),
+        ):
+            left, bottom, right, top = rect
+            self.panel(left, bottom, right - left, top - bottom,
+                       (52, 48, 42) if enabled else (38, 39, 43), GOLD if enabled else LINE)
+            self.text((left + right) / 2, (bottom + top) / 2,
+                      label, 18, GOLD if enabled else MUTED, centered=True)
+        p2d.update_canvas()
+
+    def draw_tutorial_order_hint(self) -> None:
+        self.panel(480, 785, 480, 56, (24, 30, 45), GOLD)
+        self.text(720, 813, "위 행동 순서 표를 클릭해 보세요", 17, GOLD, centered=True)
+        p2d.update_canvas()
 
     def records_back_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.record_back_rect)

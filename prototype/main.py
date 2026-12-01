@@ -27,9 +27,10 @@ from noticeboard import DEPARTURE_SECONDS
 from progress import clear_turn_records, final_clear_unlocked, record_final_clear
 from shop import ShopSession
 from sfx import SfxDirector
+from tutorial import TutorialBattle, TutorialGuide
 from traits import TRAIT_LEVELS, available_traits
 from units import CHARACTER_DATA, PlayerCharacter, create_party, fully_restore_party
-from ui import HEIGHT, SCALE_X, SCALE_Y, WIDTH
+from ui import HEIGHT, ORDER_BOX, SCALE_X, SCALE_Y, WIDTH
 
 
 def main() -> None:
@@ -67,6 +68,11 @@ def main() -> None:
         map_scroll_drag_offset = 0
         map_pan: MapPan | None = None
         battle: Battle | None = None
+        tutorial: TutorialGuide | None = None
+        tutorial_reward_card: SkillCard | None = None
+        tutorial_reward_source = ""
+        tutorial_reward_cursor = -1
+        tutorial_character_cursor = -1
         counted_battle: Battle | None = None
         completed_turns = 0
         final_clear_turns = 0
@@ -529,7 +535,13 @@ def main() -> None:
                     continue
                 elif event.type == p2d.SDL_KEYDOWN:
                     if event.key == p2d.SDLK_ESCAPE:
-                        if mode == "reward":
+                        if tutorial and mode in (
+                            "battle", "tutorial_reward", "tutorial_reward_target", "tutorial_complete"
+                        ):
+                            battle = None
+                            tutorial = None
+                            mode = "title"
+                        elif mode == "reward":
                             if reward_stage == "character":
                                 back_from_reward_selection()
                         elif mode == "battle" and battle:
@@ -580,7 +592,13 @@ def main() -> None:
                         if not screen.deck_preview_character_id:
                             departure_started_at = time.monotonic()
                     elif mode == "battle" and battle:
-                        screen.handle_key(battle, event.key)
+                        if tutorial and tutorial.open:
+                            if event.key == p2d.SDLK_LEFT:
+                                tutorial.previous()
+                            elif event.key in (p2d.SDLK_RIGHT, p2d.SDLK_RETURN, p2d.SDLK_SPACE):
+                                tutorial.next()
+                        elif not (tutorial and tutorial.battle.await_order_click):
+                            screen.handle_key(battle, event.key)
                     elif mode == "level_up" and event.key == p2d.SDLK_SPACE:
                         stop_level_up()
                     elif mode == "level_up_result" and event.key in (p2d.SDLK_RETURN, p2d.SDLK_SPACE):
@@ -593,7 +611,7 @@ def main() -> None:
                                 trait_choice_cursor = (trait_choice_cursor + (1 if event.key == p2d.SDLK_RIGHT else -1)) % count
                             elif event.key in (p2d.SDLK_RETURN, p2d.SDLK_SPACE):
                                 choose_trait(trait_choice_cursor)
-                elif event.type == p2d.SDL_KEYUP and mode == "battle" and battle:
+                elif event.type == p2d.SDL_KEYUP and mode == "battle" and battle and not (tutorial and tutorial.open):
                     screen.handle_key_up(battle, event.key)
                 elif event.type == getattr(p2d, "SDL_MOUSEWHEEL", -1) and mode == "map" and floor_map:
                     if not screen.map_is_open(floor_map) or map_pan or map_scroll_dragging or screen.deck_preview_character_id:
@@ -613,8 +631,16 @@ def main() -> None:
                         )
                     elif mode == "map" and floor_map and map_pan:
                         map_scroll_y = map_pan.move(x, y, map_scroll_y, screen.max_map_scroll(floor_map))
-                    elif mode == "battle" and battle:
+                    elif mode == "battle" and battle and not (tutorial and (tutorial.open or tutorial.battle.await_order_click)):
                         screen.handle_mouse_move(battle, x, y)
+                    elif mode == "tutorial_reward":
+                        hover_index = screen.reward_choice_at(x, y)
+                        if hover_index is not None and hover_index != tutorial_reward_cursor:
+                            screen.sfx_events.append("card_hover")
+                        tutorial_reward_cursor = hover_index if hover_index is not None else -1
+                    elif mode == "tutorial_reward_target":
+                        hover_index = screen.reward_character_at(x, y)
+                        tutorial_character_cursor = hover_index if hover_index is not None else -1
                     elif mode in ("card_replace", "shop_card_replace"):
                         replace_index = screen.card_replace_at(x, y)
                         if replace_index is not None and replace_index != card_replace_cursor:
@@ -668,7 +694,16 @@ def main() -> None:
                         if screen.title_start_clicked(x, y):
                             offers = random.sample(list(CHARACTER_DATA), 2)
                             reset_campaign()
+                            tutorial = None
                             mode = "select"
+                        elif screen.title_tutorial_clicked(x, y):
+                            reset_campaign()
+                            battle = TutorialBattle()
+                            tutorial = TutorialGuide(battle)
+                            tutorial_reward_card = None
+                            tutorial_reward_cursor = -1
+                            tutorial_character_cursor = -1
+                            mode = "battle"
                         elif screen.title_records_clicked(x, y):
                             clear_history = clear_turn_records(project_root)
                             record_page = 0
@@ -741,7 +776,15 @@ def main() -> None:
                         reset_campaign()
                         mode = "title"
                     elif mode == "battle" and battle:
-                        if battle.phase == "boss_final_clear" and screen.final_clear_confirm_clicked(x, y):
+                        if tutorial and tutorial.open:
+                            if tutorial.page > 0 and screen.tutorial_previous_clicked(x, y):
+                                tutorial.previous()
+                            elif screen.tutorial_next_clicked(x, y):
+                                tutorial.next()
+                        elif tutorial and tutorial.battle.await_order_click:
+                            if screen._inside(x, y, ORDER_BOX):
+                                tutorial.battle.acknowledge_order()
+                        elif battle.phase == "boss_final_clear" and screen.final_clear_confirm_clicked(x, y):
                             if counted_battle is not battle:
                                 completed_turns += battle.round
                                 counted_battle = battle
@@ -759,6 +802,36 @@ def main() -> None:
                             mode = "final_credits"
                         else:
                             screen.handle_mouse_click(battle, x, y)
+                    elif mode == "tutorial_reward" and tutorial:
+                        choice_index = screen.reward_choice_at(x, y)
+                        skills = tutorial.battle.enemies[0].skills
+                        if choice_index is not None and choice_index < len(skills):
+                            tutorial_reward_cursor = choice_index
+                            tutorial_reward_card = player_reward_card(skills[choice_index])
+                            tutorial_reward_source = tutorial.battle.enemies[0].name
+                            tutorial_character_cursor = -1
+                            mode = "tutorial_reward_target"
+                    elif mode == "tutorial_reward_target" and tutorial and tutorial_reward_card:
+                        if screen.reward_character_back_clicked(x, y):
+                            mode = "tutorial_reward"
+                        else:
+                            character_index = screen.reward_character_at(x, y)
+                            if character_index is not None and character_index < len(tutorial.battle.party):
+                                hero = tutorial.battle.party[character_index]
+                                hero.deck.append(tutorial_reward_card)
+                                tutorial.show((
+                                    f"{hero.name.split(' · ')[0]}의 덱에 {tutorial_reward_card.name} 카드를 추가했어요!",
+                                    "전투와 보상 선택을 모두 마쳤어요!",
+                                    "이제 시작 화면으로 돌아가 자유롭게 모험을 시작해 보세요.",
+                                ))
+                                mode = "tutorial_complete"
+                    elif mode == "tutorial_complete" and tutorial:
+                        if tutorial.page > 0 and screen.tutorial_previous_clicked(x, y):
+                            tutorial.previous()
+                        elif screen.tutorial_next_clicked(x, y) and tutorial.next():
+                            battle = None
+                            tutorial = None
+                            mode = "title"
                     elif mode == "reward":
                         if reward_stage == "card":
                             if battle is not None and screen.reward_skip_clicked(x, y):
@@ -942,6 +1015,24 @@ def main() -> None:
                 screen.draw_title()
             elif mode == "records":
                 screen.draw_records(clear_history, record_page)
+            elif mode == "tutorial_reward" and tutorial:
+                enemy = tutorial.battle.enemies[0]
+                screen.draw_reward_choice(
+                    "A", [(enemy.name, skill) for skill in enemy.skills],
+                    tutorial_reward_cursor, 0, 1, title="튜토리얼 · 적 스킬 보상",
+                )
+            elif mode == "tutorial_reward_target" and tutorial and tutorial_reward_card:
+                decks = {
+                    hero.unit_id: [*hero.deck, *hero.hand, *hero.discard]
+                    for hero in tutorial.battle.party
+                }
+                screen.draw_reward_character_choice(
+                    tutorial_reward_card, tutorial_reward_source, tutorial.battle.party,
+                    decks, tutorial_character_cursor, 0, 1,
+                )
+            elif mode == "tutorial_complete" and tutorial and battle:
+                screen.draw(battle, now, 1)
+                screen.draw_tutorial_dialog(tutorial.text, tutorial.page, len(tutorial.pages))
             elif mode == "final_credits":
                 screen.draw_final_credits(final_clear_turns)
             elif mode == "select":
@@ -1096,8 +1187,22 @@ def main() -> None:
                 )
             elif mode == "battle" and battle:
                 battle.update(now)
+                if tutorial:
+                    tutorial.sync()
                 screen.draw(battle, now, floor_map.floor_number if floor_map else 1)
-                if battle.phase == "defeat":
+                if tutorial and tutorial.open:
+                    screen.draw_tutorial_dialog(tutorial.text, tutorial.page, len(tutorial.pages))
+                elif tutorial and tutorial.battle.await_order_click:
+                    screen.draw_tutorial_order_hint()
+                if tutorial and battle.phase == "victory" and tutorial.victory_explained and not tutorial.open:
+                    mode = "tutorial_reward"
+                elif tutorial and battle.phase == "defeat":
+                    battle = None
+                    tutorial = None
+                    mode = "title"
+                elif tutorial:
+                    pass
+                elif battle.phase == "defeat":
                     if defeat_return_at is None:
                         defeat_return_at = now + 1.4
                     elif now >= defeat_return_at:

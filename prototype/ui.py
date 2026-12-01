@@ -673,6 +673,10 @@ class BattleScreen:
         return FINAL_BOSS_REST_RECT if battle.final_boss else REST_RECT
 
     @staticmethod
+    def _rest_available(battle: Battle) -> bool:
+        return battle.encounter_id != "tutorial" or battle.round >= 4
+
+    @staticmethod
     def _selected_card_center(battle: Battle) -> tuple[int, int]:
         return FINAL_BOSS_CARD_TARGET_CENTER if battle.final_boss else CARD_TARGET_CENTER
 
@@ -2013,11 +2017,15 @@ class BattleScreen:
         selecting_target = battle.selected_card is not None
         hand_positions = self._hand_positions(battle)
         rest = self._rest_rect(battle)
-        action_indices = list(range(min(len(hero.hand), 5))) + [5]
+        action_indices = list(range(min(len(hero.hand), 5)))
+        if self._rest_available(battle):
+            action_indices.append(5)
         if self.action_cursor not in action_indices:
             self.action_cursor = action_indices[0]
         hand_center_x = (hand_positions[0][0] + rest[2]) / 2
         prompt = "공격할 적을 선택하세요" if selecting_target else "사용할 스킬을 선택하세요"
+        if battle.encounter_id == "tutorial" and battle.round == 4 and not getattr(battle, "rest_lesson_passed", False):
+            prompt = "이번에는 휴식 버튼을 눌러 보세요"
         if selecting_target and hero.statuses.has("blind"):
             target = self._focused_enemy(battle)
             if target and hero.statuses.has("blind"):
@@ -2124,7 +2132,7 @@ class BattleScreen:
             self._draw_card_rect(center_x, center_y, CARD_W, CARD_H, GOLD, filled=False)
             self.text(center_x, rest[1] + 113 * CARD_LAYOUT_SCALE, "취소", round(18 * CARD_LAYOUT_SCALE), GOLD, centered=True)
             self.text(center_x, rest[1] + 77 * CARD_LAYOUT_SCALE, "카드 선택으로", round(12 * CARD_LAYOUT_SCALE), MUTED, centered=True)
-        else:
+        elif self._rest_available(battle):
             rest_focused = self.action_cursor == 5
             rest_fill = (57, 50, 41) if rest_focused else PANEL_LIGHT
             rest_border = GOLD if rest_focused else LINE
@@ -2182,7 +2190,7 @@ class BattleScreen:
                 return
 
         self.hovered_card_index = None
-        if self._inside(x, y, self._rest_rect(battle)):
+        if self._rest_available(battle) and self._inside(x, y, self._rest_rect(battle)):
             self.action_cursor = 5
 
     def handle_mouse_click(self, battle: Battle, x: int, y: int) -> None:
@@ -2233,7 +2241,7 @@ class BattleScreen:
                 if target:
                     self.target_enemy_id = target.unit_id
                 return
-        if self._inside(x, y, self._rest_rect(battle)):
+        if self._rest_available(battle) and self._inside(x, y, self._rest_rect(battle)):
             self.action_cursor = 5
             battle.rest(hero)
             self.action_cursor = 0
@@ -2404,7 +2412,7 @@ class BattleScreen:
                     target = self._focused_enemy(battle)
                     if target:
                         battle.begin_attack(hero, battle.selected_card, target)
-                elif self.action_cursor == 5:
+                elif self.action_cursor == 5 and self._rest_available(battle):
                     battle.rest(hero)
                     self.action_cursor = 0
                 elif 0 <= self.action_cursor < len(hero.hand):
@@ -2433,7 +2441,9 @@ class BattleScreen:
             return
 
         hero = battle.active
-        action_indices = list(range(min(len(hero.hand), 5))) + [5]
+        action_indices = list(range(min(len(hero.hand), 5)))
+        if self._rest_available(battle):
+            action_indices.append(5)
         coordinates = {0: (0, 0), 1: (1, 0), 2: (0, 1), 3: (1, 1), 4: (0, 2), 5: (1, 2)}
         if self.action_cursor not in action_indices:
             self.action_cursor = action_indices[0]

@@ -226,6 +226,17 @@ def _scale_returning_enemies(enemies: list[Enemy], origin_floor: int) -> list[En
 
 
 def create_enemies(encounter_id: str = "corridor") -> list[Enemy]:
+    if encounter_id == "tutorial":
+        return [Enemy(
+            unit_id="iron_watcher", name="강철 감시자", side="enemy",
+            hp=380, max_hp=380, attack=10, speed=90, accent=(177, 171, 150),
+            skills=[
+                SkillCard("강철 타격", "묵직한 기계 팔로 한 명을 공격", 1.0, 0.85,
+                          source_enemy_id="iron_watcher"),
+                SkillCard("톱니 돌진", "빠르게 돌진해 한 명에게 피해", 1.1, 1.1,
+                          source_enemy_id="iron_watcher"),
+            ],
+        )]
     if encounter_id in FLOOR_THREE_ENCOUNTERS:
         enemies = []
         for index, archetype in enumerate(FLOOR_THREE_ENCOUNTERS[encounter_id]):
