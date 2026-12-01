@@ -14,6 +14,21 @@ from progress import clear_turn_records, final_clear_unlocked, record_final_clea
 
 
 class FinalClearTest(unittest.TestCase):
+    def test_second_phase_support_effects_show_contents_and_remaining_turns(self):
+        boss = FinalBoss()
+        boss.start_second_stage(6)
+        boss.support(boss.enemies[1].skills[1], 6)  # 골라캅
+        boss.support(boss.enemies[2].skills[1], 6)  # 가기엘
+        boss.support(boss.enemies[3].skills[0], 6)  # 레갈리아
+
+        active = boss.active_support_effects(6)
+        self.assertEqual([name for name, _, _ in active], ["골라캅", "가기엘", "레갈리아"])
+        self.assertIn("30%", active[0][1])
+        self.assertIn("판정 게이지 속도 15%", active[1][1])
+        self.assertEqual([turns for _, _, turns in active], [2, 2, 1])
+        self.assertEqual([name for name, _, _ in boss.active_support_effects(7)], ["골라캅", "가기엘"])
+        self.assertEqual(boss.active_support_effects(8), [])
+
     def test_second_phase_keeps_first_phase_supports_for_transition(self):
         boss = FinalBoss()
         old_supports = boss.enemies[1:].copy()

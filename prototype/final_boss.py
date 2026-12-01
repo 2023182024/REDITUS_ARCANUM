@@ -98,6 +98,17 @@ SUPPORT_EFFECTS = {
     "swan_ghagiel": ("가기엘", 1),
     "swan_regalia": ("레갈리아", 0),
 }
+SUPPORT_EFFECT_DETAILS = {
+    "swan_security": "본체가 받는 피해 20% 감소",
+    "swan_asiyah": f"본체가 받는 피해 {ASIYAH_REDUCTION:.0%} 감소",
+    "swan_golachab": "본체가 받은 피해의 30%를 공격자에게 반사",
+    "swan_yetzirah": f"본체가 가하는 피해 {SUPPORT_ATTACK_BONUS:.0%} 증가",
+    "swan_ghagiel": (
+        f"본체가 가하는 피해 {SUPPORT_ATTACK_BONUS:.0%} 증가, "
+        f"판정 게이지 속도 {(GAGIEL_SPEED - 1):.0%} 증가"
+    ),
+    "swan_regalia": "모든 유닛이 받는 피해 50% 감소",
+}
 SPLASH = {"swan_gamchicoth": (1, 1.0), "swan_atziluth": (1, 0.8), "swan_thaumiel": (2, 0.9)}
 
 
@@ -228,6 +239,13 @@ class FinalBoss:
 
     def active(self, key: str, round_number: int) -> bool:
         return self.timed.get(key, 0) >= round_number
+
+    def active_support_effects(self, round_number: int) -> list[tuple[str, str, int]]:
+        return [
+            (label, SUPPORT_EFFECT_DETAILS[key], self.timed[key] - round_number + 1)
+            for key, (label, _) in SUPPORT_EFFECTS.items()
+            if self.active(key, round_number)
+        ]
 
     def support(self, card: SkillCard, round_number: int) -> None:
         self.timed[card.effect_key] = round_number + SUPPORT_EFFECTS[card.effect_key][1]

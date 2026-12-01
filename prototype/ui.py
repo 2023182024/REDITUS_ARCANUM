@@ -624,7 +624,11 @@ class BattleScreen:
         if not hovered:
             return
         _, title, description = hovered
-        lines = textwrap.wrap(description, width=22) or [description]
+        lines = [
+            line
+            for paragraph in description.splitlines()
+            for line in (textwrap.wrap(paragraph, width=22) or [paragraph])
+        ] or [description]
         width = 310
         height = 48 + len(lines) * 19
         x = min(max(12, mouse_x + 16), DESIGN_WIDTH - width - 12)
@@ -1404,11 +1408,20 @@ class BattleScreen:
         if enemy is boss.boss and enemy.alive:
             reduction = sum(ally.alive for ally in boss.enemies[1:]) * 10
             texts = [f"서브 유닛 방호 {reduction}%"]
-            active = [label for key, (label, _) in SUPPORT_EFFECTS.items() if boss.active(key, battle.round)]
-            if active:
-                texts.append(" · ".join(active))
+            active_effects = boss.active_support_effects(battle.round)
+            if active_effects:
+                texts.append(" · ".join(label for label, _, _ in active_effects))
             label = " / ".join(texts)
-            detail = "서브 유닛이 생존한 수에 비례해 본체의 받는 피해가 감소합니다."
+            detail_lines = ["서브 유닛이 생존한 수에 비례해 본체의 받는 피해가 감소합니다."]
+            if boss.stage == 2 and any(
+                ally.alive and ally.unit_id == BASILEUS_ID for ally in boss.enemies[1:]
+            ):
+                detail_lines.append("바실리우스 생존: 본체가 받는 피해 99.99% 감소")
+            detail_lines.extend(
+                f"{name} ({turns}턴): {description}"
+                for name, description, turns in active_effects
+            )
+            detail = "\n".join(detail_lines)
         elif enemy.alive and enemy.unit_id == BASILEUS_ID:
             label = f"자폭까지 {boss.fuse(battle.round)}턴"
             detail = "바실리우스가 생존하면 본체 피해가 99.99% 감소합니다. 베르사유는 모든 아군을 공격합니다."
