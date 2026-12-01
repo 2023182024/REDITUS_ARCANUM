@@ -38,7 +38,7 @@ LESSON_PAGES = {
         "네이라는 방어를 PERFECT로 맞히면 피해를 완전히 회피해요.",
         "루미엘은 휴식할 때 카드를 한 장 더 뽑아 손패를 빠르게 채워요.",
         "카르미나는 PERFECT 판정을 거듭할수록 공격력이 높아져요.",
-        "아델린의 행동이 끝나면 감시자가 루미엘을 공격해요. 적의 공격 대상을 가리키는 화살표를 살펴보고 방어 타이밍을 맞혀 보세요.",
+        "아델린의 행동이 끝나면 감시자가 네이라를 공격해요. 적의 공격 대상을 가리키는 화살표를 살펴보고 방어 타이밍을 맞혀 보세요.",
     ),
     6: (
         "이제 자유 전투예요! 감시자와 아군의 체력을 모두 회복하고 실제 전투처럼 진행할게요.",
@@ -112,9 +112,9 @@ class TutorialBattle(Battle):
 
     def _weighted_enemy_target(self, targets: list[PlayerCharacter]) -> PlayerCharacter:
         if self.round == 5:
-            lumiel = next((hero for hero in targets if hero.unit_id == "C"), None)
-            if lumiel is not None:
-                return lumiel
+            neira = next((hero for hero in targets if hero.unit_id == "B"), None)
+            if neira is not None:
+                return neira
         return super()._weighted_enemy_target(targets)
 
     def _end_round(self) -> None:

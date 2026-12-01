@@ -106,7 +106,7 @@ class TutorialTest(unittest.TestCase):
         battle.order_index = 1
         battle._prepare_actor()
         self.assertEqual(battle.phase, "enemy_skill_reveal")
-        self.assertEqual(battle.incoming_target.unit_id, "C")
+        self.assertEqual(battle.incoming_target.unit_id, "B")
         for hero in battle.party:
             battle._receive_hit(hero, 9999)
             self.assertEqual(hero.hp, 1)
