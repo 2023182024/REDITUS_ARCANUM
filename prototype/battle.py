@@ -53,6 +53,7 @@ class Battle:
     FOCUS_TIMING_SPEED_SCALE = 0.75
     LUMIEL_GUARD_REDUCTION = 0.25
     HEART_DEFEAT_HEAL_RATIO = 0.40
+    TWIN_SURVIVOR_REDUCTION = 0.30
     PAWN_PROMOTION_ACTIONS = 3
     VULNERABLE_AMOUNT = 0.25
     CONFIDENCE_DAMAGE_BONUS = 0.30
@@ -183,6 +184,18 @@ class Battle:
     def living_enemies(self) -> list[Enemy]:
         return [enemy for enemy in self.enemies if enemy.alive]
 
+    def twin_survivor_reduction(self, target: Combatant) -> float:
+        if (
+            self.encounter_id == "floor3_twins"
+            and isinstance(target, Enemy)
+            and target.alive
+            and len(self.enemies) == 2
+            and any(enemy is target for enemy in self.enemies)
+            and any(enemy is not target and not enemy.alive for enemy in self.enemies)
+        ):
+            return self.TWIN_SURVIVOR_REDUCTION
+        return 0.0
+
     def _initialize_enemy_hands(self) -> None:
         higher_tier = (
             "elite" in self.encounter_id or "boss" in self.encounter_id
@@ -258,6 +271,8 @@ class Battle:
         guard = self.guard_reduction_by_id.get(target.unit_id)
         if not fixed and guardable and guard and guard[0] == self.round:
             damage *= 1 - guard[1]
+        if not fixed:
+            damage *= 1 - self.twin_survivor_reduction(target)
         if boss and not fixed:
             damage *= boss.damage_scale(target, self.round)
         if isinstance(target, PlayerCharacter) and "adeline_armor" in target.bonus_traits:
@@ -503,7 +518,7 @@ class Battle:
                     blind.turns += 1
             bleed_damage, removed = unit.statuses.end_round()
             if bleed_damage:
-                if isinstance(unit, PlayerCharacter) or self.final_boss:
+                if isinstance(unit, PlayerCharacter) or self.final_boss or self.encounter_id == "floor3_twins":
                     self._receive_hit(unit, bleed_damage, guardable=False)
                 else:
                     unit.hp = max(0, unit.hp - bleed_damage)

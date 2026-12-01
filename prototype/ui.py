@@ -624,6 +624,12 @@ class BattleScreen:
             badges.append(EffectBadge(
                 f"방호 {guard[1]:.0%}", f"이번 턴에 받는 피해가 {guard[1]:.0%} 감소합니다.", True,
             ))
+        twin_reduction = battle.twin_survivor_reduction(unit)
+        if twin_reduction:
+            badges.append(EffectBadge(
+                f"쌍둥이의 결의 {twin_reduction:.0%}",
+                f"다른 문지기가 쓰러져 받는 피해가 {twin_reduction:.0%} 감소합니다.", True,
+            ))
         if isinstance(unit, PlayerCharacter) and unit.unit_id == "D" and unit.perfect_stacks:
             badges.append(EffectBadge(
                 f"P+{unit.perfect_stacks}",
