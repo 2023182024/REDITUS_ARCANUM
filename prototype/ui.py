@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 import time
 import textwrap
 from ctypes import byref, c_int
@@ -81,6 +82,10 @@ FINAL_BOSS_PHASE1_HUD_WIDTH = 440
 FINAL_BOSS_PARTY_COLUMN_X = 210
 FINAL_BOSS_PARTY_FOCUS = (343, 503)
 FINAL_BOSS_PARTY_FOCUS_SCALE = 1.43
+FINAL_DEATH_BURST_ANCHORS = (
+    ((820, 540), (850, 620), (800, 700)),
+    ((920, 660), (1000, 720), (1120, 800), (950, 850), (1050, 900)),
+)
 BOSS_VICTORY_CONFIRM = (636, 480, 804, 528)
 FINAL_CLEAR_CONFIRM = (625, 414, 815, 475)
 BOSS_CINEMATIC_PHASES = {
@@ -1650,17 +1655,38 @@ class BattleScreen:
                 draw_y = center_y + center_offset * math.sin(angle)
                 image.composite_draw(angle, "", round(draw_x), round(draw_y), width, body_height)
 
-            self.final_dark_boom.opacify(0.78)
-            try:
-                self.final_dark_boom.composite_draw(
-                    -angle * 0.4, "", round(center_x), round(center_y),
-                    round(body_width * 1.18), round(body_height * 1.18),
-                )
-            finally:
-                self.final_dark_boom.opacify(1.0)
             layer(self.qliphoth_left_wing, 1 + 0.34 * flutter, 770)
             layer(self.qliphoth_body)
             layer(self.qliphoth_right_wing, 1 - 0.34 * flutter, 1058)
+
+            # Seed once per death so the bursts vary between battles but stay
+            # fixed to their spots on the rotating, shrinking torso each frame.
+            burst_rng = random.Random(round(battle.final_boss.started_at * 1000))
+            anchors = [
+                point for group in FINAL_DEATH_BURST_ANCHORS
+                for point in burst_rng.sample(group, len(group))
+            ]
+            for index, (anchor_x, anchor_y) in enumerate(anchors):
+                source_x = anchor_x + burst_rng.uniform(-20, 20)
+                source_y = anchor_y + burst_rng.uniform(-15, 15)
+                variation = burst_rng.uniform(0.8, 1.15)
+                burst_age = elapsed - 0.05 - index * 0.21
+                if not 0 <= burst_age < 0.64:
+                    continue
+                progress = burst_age / 0.64
+                growth = 1 - (1 - progress) ** 2
+                burst_size = max(1, round(body_width * (0.11 + 0.29 * growth) * variation))
+                local_x = (source_x - 1547 / 2) * body_width / 1547
+                local_y = (1016 / 2 - source_y) * body_height / 1016
+                burst_x = center_x + local_x * math.cos(angle) - local_y * math.sin(angle)
+                burst_y = center_y + local_x * math.sin(angle) + local_y * math.cos(angle)
+                self.final_dark_boom.opacify(1 - progress ** 1.6)
+                try:
+                    self.final_dark_boom.composite_draw(
+                        angle, "", round(burst_x), round(burst_y), burst_size, burst_size,
+                    )
+                finally:
+                    self.final_dark_boom.opacify(1.0)
 
         core_dx, core_dy = core_x / SCALE_X, core_y / SCALE_Y
         shatter = min(1.0, max(0.0, (elapsed - 2.52) / (FINAL_DEATH_DURATION - 2.52)))
