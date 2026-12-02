@@ -642,7 +642,10 @@ class CampaignScreen(BattleScreen):
             self._draw_card_illustration(frame_id, card, center_x, center_y, card_width, card_height)
             self.text(center_x, card_y + card_height + 18, source_name, 13, MUTED, centered=True)
             self.text(center_x, card_y + card_height - 22 * content_scale, card.name, round(13 * content_scale), GOLD, centered=True, font_role="heading")
-            self._draw_card_description(card, center_x, center_y, card_width, card_height)
+            self._draw_card_description(
+                card, center_x, center_y, card_width, card_height,
+                lines=(card.player_description or card.description).splitlines(),
+            )
             effect_color = MINT if card.status_key else MUTED
             display_power = card.power * PLAYER_CARD_DAMAGE_SCALE if card.source_enemy_id else card.power
             card_label = "궁극 · 즉시 발동" if card.ultimate_owner_id else f"×{display_power:.2f} · {card.short_effect()}"

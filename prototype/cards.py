@@ -30,6 +30,7 @@ class SkillCard:
     source_enemy_id: str | None = None
     rewardable: bool = True
     ultimate_owner_id: str | None = None
+    player_description: str | None = None
 
     def short_effect(self) -> str:
         if self.ultimate_owner_id:
@@ -127,7 +128,11 @@ def starter_deck(character_id: str) -> list[SkillCard]:
 def player_reward_card(enemy_skill: SkillCard) -> SkillCard:
     """Scale stolen enemy skills once; shared cards already use player ratios."""
     scale = PLAYER_CARD_DAMAGE_SCALE if enemy_skill.source_enemy_id else 1.0
-    return replace(enemy_skill, power=enemy_skill.power * scale)
+    return replace(
+        enemy_skill,
+        description=enemy_skill.player_description or enemy_skill.description,
+        power=enemy_skill.power * scale,
+    )
 
 
 COMMON_CARD_IDS = ("dobal", "guard", "yell", "heal", "halsuida", "attack")
@@ -227,9 +232,47 @@ FLOOR_THREE_SKILLS = {
 }
 
 
+def _enemy_card_text(card: SkillCard, enemy_id: str) -> SkillCard:
+    """Keep defense wording on enemy cards and attack wording on stolen cards."""
+    enemy_text = card.description
+    player_text = enemy_text
+    if card.status_key:
+        prefix = enemy_text.split(" · ", 1)[0] if " · " in enemy_text else ""
+        effect = card.short_effect()
+        if card.status_turns > 1:
+            effect += f" {card.status_turns}턴"
+        enemy_text = f"방어 MISS로 체력 피해 시 {effect}"
+        player_text = f"GOOD 이상 적중 시 {effect}"
+        if prefix:
+            enemy_text = f"{prefix} · {enemy_text}"
+            player_text = f"{prefix} · {player_text}"
+    elif card.effect_key == "duel":
+        enemy_text = player_text = "체력 피해 시 대상에게 맹목 3턴"
+    elif card.effect_key == "storm":
+        enemy_text = "방어 PERFECT 이외 판정 시 동료 추가 행동"
+        player_text = "GOOD 이상 적중 시 동료 추가 행동"
+    elif card.effect_key == "offbeat":
+        enemy_text = "방어 PERFECT 시 자신 추가 행동"
+        player_text = "공격 MISS 시 자신 추가 행동"
+    elif card.effect_key == "shove":
+        enemy_text = "방어 MISS 또는 GOOD 시 기절"
+        player_text = "GOOD 이상 적중 시 기절"
+    elif card.effect_key == "surprise":
+        enemy_text = player_text.replace("다른 적", "다른 아군")
+    elif card.effect_key == "lose_cards":
+        enemy_text = "모든 아군의 카드 1장 손실"
+        player_text = "모든 적의 카드 1장 손실"
+    elif card.splash_ratio:
+        player_text = enemy_text.replace("다른 아군에게", "다른 적 1명에게")
+    return replace(
+        card, description=enemy_text, player_description=player_text,
+        source_enemy_id=enemy_id,
+    )
+
+
 def enemy_skills(enemy_id: str) -> list[SkillCard]:
     if enemy_id in FLOOR_THREE_SKILLS:
-        return [replace(card, source_enemy_id=enemy_id) for card in FLOOR_THREE_SKILLS[enemy_id]]
+        return [_enemy_card_text(card, enemy_id) for card in FLOOR_THREE_SKILLS[enemy_id]]
     floor_two_skills = {
         "frost_sentinel": [
             SkillCard("서리 인장", "방어 실패 시 둔화", 0.88, 1.38, status_key="slow", status_amount=18, status_turns=2),
@@ -321,6 +364,4 @@ def enemy_skills(enemy_id: str) -> list[SkillCard]:
             SkillCard("압박 포효", "PERFECT 적중 시 강박", 1.0, 1.6, status_key="rest_lock", status_amount=0, status_turns=2),
             SkillCard("그림자 습격", "빠른 공격", 0.9, 2.0),
         ]
-    for card in skills:
-        card.source_enemy_id = enemy_id
-    return skills
+    return [_enemy_card_text(card, enemy_id) for card in skills]
