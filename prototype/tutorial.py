@@ -14,8 +14,8 @@ LESSON_PAGES = {
     1: (
         "어서 오세요! 아델린과 함께 전투의 가장 기본인 카드 공격부터 연습해 볼게요.",
         "손패에서 공격 카드를 고르고 강철 감시자를 선택하면 타이밍 게이지가 나타납니다.",
-        "움직이는 표시가 청록색 GOOD 또는 금빛 PERFECT 구간에 들어왔을 때 스페이스바를 눌러 주세요.",
-        "첫 턴에는 GOOD이나 PERFECT를 맞히면 넘어가므로, MISS가 나오면 부담 없이 다시 시도해 보세요.",
+        "표시가 GOOD 이상 구간(청록색·금빛)에 들어오면 스페이스바를 눌러 주세요.",
+        "첫 턴에는 GOOD 이상을 맞히면 넘어가므로, MISS가 나오면 부담 없이 다시 시도해 보세요.",
     ),
     2: (
         "좋아요! 이번에는 더 좁은 금빛 PERFECT 구간을 노려 공격해 보세요.",
@@ -43,7 +43,7 @@ LESSON_PAGES = {
     6: (
         "이제 자유 전투예요! 감시자와 아군의 체력을 모두 회복하고 실제 전투처럼 진행할게요.",
         "앞에서 연습한 공격, 방어, 행동 순서와 휴식을 활용해 감시자를 쓰러뜨려 보세요.",
-        "전투 중 언제든 Esc를 누르면 시작 화면으로 바로 돌아갈 수 있어요.",
+        "전투 중 언제든 Esc를 누르고 확인하면 시작 화면으로 돌아갈 수 있어요.",
     ),
 }
 
@@ -186,13 +186,13 @@ class TutorialBattle(Battle):
                 self.attack_target = None
                 self.phase = "player"
                 self.enemies[0].hp = self.enemies[0].max_hp
-                goal = "GOOD 또는 PERFECT" if self.round == 1 else "PERFECT"
+                goal = "GOOD 이상" if self.round == 1 else "PERFECT"
                 self.tutorial_feedback = f"이번에는 {goal} 판정을 맞혀 볼까요? 카드를 다시 골라 천천히 시도해 보세요."
                 return
             if self.round == 2 and self.incoming_skill is not None and not self.defense_lesson_passed:
                 self.phase = "defense_timing"
                 self.timing_start = current
-                self.tutorial_feedback = "괜찮아요! 방어 게이지에서 청록색 GOOD이나 금빛 PERFECT를 노려 다시 눌러 보세요."
+                self.tutorial_feedback = "괜찮아요! 방어 게이지에서 GOOD 이상을 노려 다시 눌러 보세요."
                 return
         super().update(current)
 

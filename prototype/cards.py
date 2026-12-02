@@ -143,7 +143,7 @@ def common_card(card_id: str) -> SkillCard:
     if card_id == "attack":
         return replace(starter_deck("A")[0])
     templates = {
-        "dobal": SkillCard("도발", "GOOD 적중 시 자신에게 맹목 1턴 · PERFECT 시 2턴", 0.3, effect_key="taunt"),
+        "dobal": SkillCard("도발", "GOOD 이상 적중 시 대상에게 맹목 1턴 · PERFECT 시 2턴", 0.3, effect_key="taunt"),
         "guard": SkillCard("호신술", "다음 피해 1회 면역", 0.4, effect_key="immunity"),
         "yell": SkillCard("함성", "무작위 다른 적 1명에게 피해량의 30% 추가 피해", 0.3, splash_ratio=0.3),
         "heal": SkillCard("응급 처치", "피해량의 50%만큼 체력이 가장 낮은 아군 회복", 0.1, effect_key="first_aid"),
@@ -210,7 +210,7 @@ FLOOR_THREE_SKILLS = {
     ),
     "pawn": (
         SkillCard("앙파상", "2회 판정", 0.50, 1.10, hit_count=2),
-        SkillCard("스톰", "방어 PERFECT 실패 시 동료 추가 행동", 0.55, 1.15, effect_key="storm"),
+        SkillCard("스톰", "방어 GOOD 이하 시 동료 추가 행동", 0.55, 1.15, effect_key="storm"),
     ),
     "twin_guard": (
         SkillCard("방어태세", "이번 턴 자신의 받는 피해 30% 감소", 0.60, 1.34, effect_key="guard_self"),
@@ -249,13 +249,13 @@ def _enemy_card_text(card: SkillCard, enemy_id: str) -> SkillCard:
     elif card.effect_key == "duel":
         enemy_text = player_text = "체력 피해 시 대상에게 맹목 3턴"
     elif card.effect_key == "storm":
-        enemy_text = "방어 PERFECT 이외 판정 시 동료 추가 행동"
+        enemy_text = "방어 GOOD 이하 시 동료 추가 행동"
         player_text = "GOOD 이상 적중 시 동료 추가 행동"
     elif card.effect_key == "offbeat":
         enemy_text = "방어 PERFECT 시 자신 추가 행동"
         player_text = "공격 MISS 시 자신 추가 행동"
     elif card.effect_key == "shove":
-        enemy_text = "방어 MISS 또는 GOOD 시 기절"
+        enemy_text = "방어 GOOD 이하 시 기절"
         player_text = "GOOD 이상 적중 시 기절"
     elif card.effect_key == "surprise":
         enemy_text = player_text.replace("다른 적", "다른 아군")
