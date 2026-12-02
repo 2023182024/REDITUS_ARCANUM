@@ -346,9 +346,16 @@ def main() -> None:
             ultimate_candidates = available_ultimate_cards(
                 [hero.unit_id for hero in campaign_roster], campaign_decks,
             )
+            available_relics = [relic.relic_id for relic in RELICS if relic.relic_id not in relic_ids]
+            party_ids = {hero.unit_id for hero in campaign_roster}
+            available_characters = [
+                character_id for character_id in CHARACTER_DATA if character_id not in party_ids
+            ]
             reward_kind = choose_map_reward_kind(
                 starred=starred, floor_number=floor_map.floor_number,
                 ultimate_available=bool(ultimate_candidates),
+                recruit_available=len(campaign_roster) < 4 and bool(available_characters),
+                relic_available=bool(available_relics),
             )
             last_coin_reward = 0
             if reward_kind == "upgrade":
@@ -357,10 +364,6 @@ def main() -> None:
                 mode = "reward_upgrade_target"
                 return
             if reward_kind == "relic":
-                available_relics = [relic.relic_id for relic in RELICS if relic.relic_id not in relic_ids]
-                if not available_relics:
-                    finish_map_reward("새로 획득할 유물이 없어 보상 없이 진행합니다.")
-                    return
                 pending_reward_relic_id = random.choice(available_relics)
                 if len(relic_ids) >= MAX_RELICS:
                     mode = "reward_relic_replace"
@@ -370,13 +373,6 @@ def main() -> None:
                 finish_map_reward(f"유물 획득 · {relic_name}")
                 return
             if reward_kind == "character":
-                available_characters = [
-                    character_id for character_id in CHARACTER_DATA
-                    if character_id not in {hero.unit_id for hero in campaign_roster}
-                ]
-                if len(campaign_roster) >= 4 or not available_characters:
-                    finish_map_reward("영입 가능한 동료가 없어 캐릭터 보상을 받지 못했습니다.")
-                    return
                 recruit_id = random.choice(available_characters)
                 campaign_decks[recruit_id] = starter_deck(recruit_id)
                 recruit = create_party([recruit_id], campaign_decks)[0]

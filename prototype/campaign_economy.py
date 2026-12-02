@@ -30,6 +30,7 @@ MAP_REWARD_WEIGHTS = {
 
 def choose_map_reward_kind(
     *, starred: bool, floor_number: int, ultimate_available: bool,
+    recruit_available: bool = True, relic_available: bool = True,
     rng: random.Random | None = None,
 ) -> str:
     random_source = rng or random
@@ -40,8 +41,13 @@ def choose_map_reward_kind(
         return "ultimate"
     if starred:
         return "card"
+    available_weights = {
+        kind: weight for kind, weight in MAP_REWARD_WEIGHTS.items()
+        if (kind != "character" or recruit_available)
+        and (kind != "relic" or relic_available)
+    }
     return random_source.choices(
-        tuple(MAP_REWARD_WEIGHTS), weights=tuple(MAP_REWARD_WEIGHTS.values()), k=1,
+        tuple(available_weights), weights=tuple(available_weights.values()), k=1,
     )[0]
 
 
