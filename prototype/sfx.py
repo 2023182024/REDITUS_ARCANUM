@@ -21,6 +21,7 @@ SOUNDS = {
     "paper_select": ("freesound_community-paper-98966.mp3", 35),
     "paper_tear": ("makigai_maimai-paper-245786.mp3", 58),
     "boss_roar": ("apocalypse-bird.mp3", 84),
+    "self_destruct": ("capcut-explosion-sound.mp3", 82),
 }
 
 

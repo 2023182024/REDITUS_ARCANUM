@@ -352,6 +352,7 @@ class BattleScreen:
         self.qliphoth_core = p2d.load_image(str(final_swan_art / "qliphoth_core.png"))
         self.final_core_glow = p2d.load_image(str(asset_root / "images" / "effects" / "final_core_glow.png"))
         self.final_dark_boom = p2d.load_image(str(asset_root / "images" / "effects" / "boom_dark.png"))
+        self.self_destruct_boom = p2d.load_image(str(asset_root / "images" / "effects" / "boom.png"))
         self.final_support_pillar = p2d.load_image(str(asset_root / "images" / "effects" / "final_support_transform_pillar.png"))
         if loading_progress:
             loading_progress(0.59, "최종 보스 이미지 준비 중")
@@ -1433,7 +1434,10 @@ class BattleScreen:
         if main and self._draw_boss_transition(battle, now, x, foot_y, sprite):
             return
         layered_qliphoth = bool(main and boss.stage == 2)
-        if layered_qliphoth and not enemy.alive:
+        if not enemy.alive and enemy.unit_id in battle.self_destructed_ids:
+            self._draw_self_destruct(battle, enemy, now, x, foot_y, sprite)
+            self.text(marker_x, marker_y, "DOWN", 14, MUTED, centered=True)
+        elif layered_qliphoth and not enemy.alive:
             # Keep the last standing pose during the hit result. The dedicated
             # final-death animation takes over when that result has finished.
             if enemy.unit_id not in self.unit_poses:
@@ -1501,6 +1505,53 @@ class BattleScreen:
                 bounds, label,
                 f"{battle.PAWN_PROMOTION_ACTIONS}회 행동한 뒤 다음 턴에 프로모션을 사용해 자폭합니다.",
             ))
+
+    def _draw_self_destruct(
+        self, battle: Battle, enemy: Enemy, now: float, x: int, foot_y: int, sprite: EnemySprite,
+    ) -> None:
+        effect = battle.self_destruct_effect
+        if effect is None or effect.source_id != enemy.unit_id:
+            return
+        if now >= effect.ends_at:
+            return
+        center_y = foot_y + sprite.height / 2
+        if now < effect.blast_at:
+            progress = max(0.0, min(1.0, (now - effect.started_at) / effect.move_duration))
+            progress = 1 - (1 - progress) ** 3
+            if effect.skill_key == "promotion":
+                hero = next((hero for hero in battle.party if hero.unit_id == effect.target_id), None)
+                if hero:
+                    base_x, base_y = self.party_display_positions[hero.unit_id]
+                    destination_x, destination_y, _ = self._hero_visual_position(hero, base_x, base_y, battle)
+                else:
+                    destination_x, destination_y = x, center_y
+            else:
+                destination_x, destination_y = x - 300, center_y
+            self.image(
+                sprite.image,
+                round(x + (destination_x - x) * progress),
+                round(center_y + (destination_y - center_y) * progress),
+                sprite.width, sprite.height,
+            )
+            return
+
+        progress = max(0.0, min(1.0, (now - effect.blast_at) / effect.blast_duration))
+        if progress >= 1:
+            return
+        if effect.skill_key == "promotion":
+            image = self.self_destruct_boom
+            center_x, blast_y = x, center_y
+            final_size = max(240, round(sprite.width * 2.2))
+        else:
+            image = self.final_dark_boom
+            center_x, blast_y = x - 300, center_y
+            final_size = DESIGN_HEIGHT
+        size = round(final_size * (0.28 + 0.72 * (1 - (1 - progress) ** 2)))
+        image.opacify(1 - progress ** 1.5)
+        try:
+            self.image(image, center_x, blast_y, size, size)
+        finally:
+            image.opacify(1.0)
 
     def _draw_final_enemy_trait(self, battle: Battle, enemy: Enemy, x: int, y: int) -> None:
         boss = battle.final_boss

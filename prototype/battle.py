@@ -45,6 +45,30 @@ class DefenseEffectState:
     started_at: float
 
 
+@dataclass(frozen=True)
+class SelfDestructEffectState:
+    source_id: str
+    target_id: str
+    skill_key: str
+    started_at: float
+
+    @property
+    def move_duration(self) -> float:
+        return 0.30 if self.skill_key == "promotion" else 0.48
+
+    @property
+    def blast_duration(self) -> float:
+        return 0.72 if self.skill_key == "promotion" else 0.90
+
+    @property
+    def blast_at(self) -> float:
+        return self.started_at + self.move_duration
+
+    @property
+    def ends_at(self) -> float:
+        return self.blast_at + self.blast_duration
+
+
 class Battle:
     ROUND_INTRO_DURATION = 1.0
     ENEMY_SKILL_REVEAL_DURATION = 1.5
@@ -147,6 +171,9 @@ class Battle:
         self.result_started_at = 0.0
         self.attack_effect: AttackEffectState | None = None
         self.defense_effect: DefenseEffectState | None = None
+        self.self_destruct_effect: SelfDestructEffectState | None = None
+        self.self_destructed_ids: set[str] = set()
+        self.self_destruct_sound_played = False
         self.sfx_events: list[str] = []
         self.boss_roar_sound_played = False
         self.result_until = 0.0
@@ -331,6 +358,7 @@ class Battle:
             for enemy in self.enemies[1:]:
                 if enemy.unit_id in fallen_support_ids and enemy.alive:
                     enemy.refill_hand()
+                    self.self_destructed_ids.discard(enemy.unit_id)
         self._build_order()
         self.active = None
         self.selected_card = None
@@ -1142,10 +1170,13 @@ class Battle:
                     if key in ("swan_atziluth", "swan_thaumiel"):
                         boss.hit_effect(self, source, other, skill, quality, dealt)
         self._show_result(quality, target, damage, extras)
-        if key in ("promotion", "swan_versailles") and source.alive:
-            source.hp = 0
-            source.alive = False
-            self._enemy_defeated(source)
+        detonates = key in ("promotion", "swan_versailles")
+        if detonates:
+            if source.alive:
+                source.hp = 0
+                source.alive = False
+                self._enemy_defeated(source)
+            self.self_destructed_ids.add(source.unit_id)
         self.attack_hit_index += 1
         can_continue = target.alive or (key in ALL_PARTY_ATTACKS and bool(self.living_party))
         if (
@@ -1162,6 +1193,11 @@ class Battle:
         self.phase = "result"
         self.result_after = "actor"
         self.result_until = time.monotonic() + 0.9
+        if detonates:
+            self.self_destruct_effect = SelfDestructEffectState(
+                source.unit_id, target.unit_id, key, self.result_until,
+            )
+            self.self_destruct_sound_played = False
 
     def _apply_copied_effect(
         self, source: Enemy, target: PlayerCharacter, card: SkillCard, quality: str, hp_damage: int,
@@ -1278,9 +1314,18 @@ class Battle:
             self.defense_effect = replace(
                 self.defense_effect, started_at=self.defense_effect.started_at + duration,
             )
+        if self.self_destruct_effect:
+            self.self_destruct_effect = replace(
+                self.self_destruct_effect,
+                started_at=self.self_destruct_effect.started_at + duration,
+            )
 
     def update(self, now: float | None = None) -> None:
         current = time.monotonic() if now is None else now
+        effect = self.self_destruct_effect
+        if effect and not self.self_destruct_sound_played and current >= effect.blast_at:
+            self.sfx_events.append("self_destruct")
+            self.self_destruct_sound_played = True
         if self.phase == "boss_collapse":
             if current - self.final_boss.started_at >= COLLAPSE_DURATION:
                 self.phase = "boss_false_victory"
@@ -1325,14 +1370,23 @@ class Battle:
         elif self.phase in ("attack_timing", "defense_timing", "hold_timing") and current - self.timing_start > 4.0 / max(0.5, self.timing_speed):
             self._resolve_timing("MISS")
         elif self.phase == "result" and current >= self.result_until:
-            self.active = None
-            self.selected_card = None
-            self.attack_target = None
-            self.incoming_source = None
-            self.incoming_target = None
-            self.incoming_skill = None
-            self.order_index += 1
-            self._prepare_actor()
+            if self.self_destruct_effect:
+                self.phase = "self_destruct"
+                return
+            self._finish_result()
+        elif self.phase == "self_destruct" and self.self_destruct_effect and current >= self.self_destruct_effect.ends_at:
+            self.self_destruct_effect = None
+            self._finish_result()
+
+    def _finish_result(self) -> None:
+        self.active = None
+        self.selected_card = None
+        self.attack_target = None
+        self.incoming_source = None
+        self.incoming_target = None
+        self.incoming_skill = None
+        self.order_index += 1
+        self._prepare_actor()
 
     def reset(self) -> None:
         self.__init__(
