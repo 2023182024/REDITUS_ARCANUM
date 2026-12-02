@@ -79,7 +79,7 @@ class SelfDestructTest(unittest.TestCase):
         sprite = EnemySprite(FakeImage(), 100, 80, 1, False)
 
         for encounter, source_id, key, blast_image, blast_x in (
-            ("floor3_pieces", "pawn", "promotion", screen.self_destruct_boom, 800),
+            ("floor3_pieces", "pawn", "promotion", screen.self_destruct_boom, 230),
             (ENCOUNTER_ID, BASILEUS_ID, "swan_versailles", screen.final_dark_boom, 500),
         ):
             with self.subTest(key=key):
@@ -100,6 +100,7 @@ class SelfDestructTest(unittest.TestCase):
                 screen._draw_self_destruct(battle, source, effect.blast_at + effect.blast_duration * 0.99, 800, 400, sprite)
                 self.assertIs(calls[-1][0], blast_image)
                 self.assertEqual(calls[-1][1], blast_x)
+                self.assertEqual(calls[-1][2], 450 if key == "promotion" else 440)
                 if key == "swan_versailles":
                     self.assertGreater(calls[-1][3], DESIGN_HEIGHT * 0.99)
                 self.assertLess(blast_image.opacities[-2], 1)
