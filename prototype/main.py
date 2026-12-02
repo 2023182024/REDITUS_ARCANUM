@@ -117,6 +117,9 @@ def main() -> None:
         reward_coins_paid = False
         running = True
         debug_shift_keys: set[int] = set()
+        exit_confirmation: str | None = None
+        exit_confirmation_started_at = 0.0
+        exit_confirmation_cursor = 0
 
         def reset_campaign() -> None:
             nonlocal departure_started_at, selected_character_id, floor_map, battle, active_node_id
@@ -518,9 +521,64 @@ def main() -> None:
             pending_trait_notice += f" · {trait.name} 획득"
             finish_level_up_flow()
 
+        def request_exit(destination: str) -> None:
+            nonlocal exit_confirmation, exit_confirmation_started_at, exit_confirmation_cursor
+            nonlocal map_pan, map_scroll_dragging
+            exit_confirmation = destination
+            exit_confirmation_started_at = time.monotonic()
+            exit_confirmation_cursor = 0
+            map_pan = None
+            map_scroll_dragging = False
+
+        def resolve_exit(confirmed: bool) -> None:
+            nonlocal exit_confirmation, mode, tutorial, running
+            nonlocal return_to_map_at, defeat_return_at
+            destination = exit_confirmation
+            if destination is None:
+                return
+            if confirmed:
+                if destination == "quit":
+                    running = False
+                else:
+                    reset_campaign()
+                    tutorial = None
+                    mode = "title"
+            elif mode == "battle" and battle:
+                paused_for = time.monotonic() - exit_confirmation_started_at
+                if not (tutorial and tutorial.battle.tutorial_paused_at is not None):
+                    battle.resume_after_pause(paused_for)
+                if return_to_map_at is not None:
+                    return_to_map_at += paused_for
+                if defeat_return_at is not None:
+                    defeat_return_at += paused_for
+            exit_confirmation = None
+
         while running:
             frame_start = time.monotonic()
             for event in p2d.get_events():
+                if exit_confirmation is not None:
+                    if event.type == p2d.SDL_QUIT:
+                        running = False
+                    elif event.type == p2d.SDL_KEYDOWN:
+                        if event.key == p2d.SDLK_ESCAPE:
+                            resolve_exit(False)
+                        elif event.key in (p2d.SDLK_LEFT, p2d.SDLK_RIGHT):
+                            exit_confirmation_cursor = 0 if event.key == p2d.SDLK_LEFT else 1
+                        elif event.key in (p2d.SDLK_RETURN, p2d.SDLK_KP_ENTER, p2d.SDLK_SPACE):
+                            resolve_exit(exit_confirmation_cursor == 1)
+                    elif event.type == p2d.SDL_MOUSEMOTION:
+                        x = round(event.x / SCALE_X)
+                        y = round((HEIGHT - event.y) / SCALE_Y)
+                        hovered = screen.exit_confirmation_choice_at(x, y)
+                        if hovered is not None:
+                            exit_confirmation_cursor = hovered
+                    elif event.type == p2d.SDL_MOUSEBUTTONDOWN and event.button == p2d.SDL_BUTTON_LEFT:
+                        x = round(event.x / SCALE_X)
+                        y = round((HEIGHT - event.y) / SCALE_Y)
+                        choice = screen.exit_confirmation_choice_at(x, y)
+                        if choice is not None:
+                            resolve_exit(choice == 1)
+                    continue
                 if handle_debug_shortcut(event):
                     continue
                 if event.type == p2d.SDL_QUIT:
@@ -534,14 +592,12 @@ def main() -> None:
                         if tutorial and mode in (
                             "battle", "tutorial_reward", "tutorial_reward_target", "tutorial_complete"
                         ):
-                            battle = None
-                            tutorial = None
-                            mode = "title"
+                            request_exit("title")
                         elif mode == "reward":
                             if reward_stage == "character":
                                 back_from_reward_selection()
                         elif mode == "battle" and battle:
-                            screen.handle_key(battle, event.key)
+                            request_exit("title")
                         elif mode == "shop":
                             leave_shop()
                         elif mode == "shop_card_target":
@@ -569,7 +625,7 @@ def main() -> None:
                         elif mode == "trait_choice":
                             pass
                         elif mode == "final_credits":
-                            pass
+                            request_exit("title")
                         elif mode == "records":
                             mode = "title"
                         elif mode == "reward_upgrade_target":
@@ -580,8 +636,9 @@ def main() -> None:
                             if mode in ("map", "select") and screen.deck_preview_character_id:
                                 screen.close_deck_preview()
                             else:
-                                mode = "title"
-                                selected_character_id = None
+                                request_exit("title")
+                        elif mode == "title":
+                            request_exit("quit")
                         else:
                             running = False
                     elif mode == "select" and event.key == p2d.SDLK_RETURN and selected_character_id:
@@ -738,8 +795,7 @@ def main() -> None:
                                 else:
                                     screen.close_deck_preview()
                         elif screen.map_restart_clicked(x, y):
-                            mode = "title"
-                            selected_character_id = None
+                            request_exit("title")
                         elif clicked_character := screen.map_character_at(x, y):
                             screen.toggle_deck_preview(clicked_character)
                         elif screen.map_is_open(floor_map):
@@ -769,11 +825,9 @@ def main() -> None:
                             floor_transition_started_at = time.monotonic()
                             mode = "floor_transition"
                         else:
-                            mode = "title"
-                            selected_character_id = None
+                            request_exit("title")
                     elif mode == "final_credits" and screen.final_return_clicked(x, y):
-                        reset_campaign()
-                        mode = "title"
+                        request_exit("title")
                     elif mode == "battle" and battle:
                         if tutorial and tutorial.open:
                             if tutorial.page > 0 and screen.tutorial_previous_clicked(x, y):
@@ -1011,7 +1065,7 @@ def main() -> None:
                                 finish_map_reward(f"유물 획득 · {relic_name}")
             now = time.monotonic()
             if mode == "title":
-                screen.draw_title()
+                screen.draw_title(present=exit_confirmation is None)
             elif mode == "records":
                 screen.draw_records(clear_history, record_page)
             elif mode == "tutorial_reward" and tutorial:
@@ -1019,6 +1073,7 @@ def main() -> None:
                 screen.draw_reward_choice(
                     "A", [(enemy.name, skill) for skill in enemy.skills],
                     tutorial_reward_cursor, 0, 1, title="튜토리얼 · 적 스킬 보상",
+                    present=exit_confirmation is None,
                 )
             elif mode == "tutorial_reward_target" and tutorial and tutorial_reward_card:
                 decks = {
@@ -1028,12 +1083,16 @@ def main() -> None:
                 screen.draw_reward_character_choice(
                     tutorial_reward_card, tutorial_reward_source, tutorial.battle.party,
                     decks, tutorial_character_cursor, 0, 1,
+                    present=exit_confirmation is None,
                 )
             elif mode == "tutorial_complete" and tutorial and battle:
                 screen.draw(battle, now, 1, present=False, show_round_intro=False)
-                screen.draw_tutorial_dialog(tutorial.text, tutorial.page, len(tutorial.pages))
+                screen.draw_tutorial_dialog(
+                    tutorial.text, tutorial.page, len(tutorial.pages),
+                    present=exit_confirmation is None,
+                )
             elif mode == "final_credits":
-                screen.draw_final_credits(final_clear_turns)
+                screen.draw_final_credits(final_clear_turns, present=exit_confirmation is None)
             elif mode == "select":
                 elapsed = now - departure_started_at if departure_started_at is not None else None
                 if elapsed is not None and elapsed >= DEPARTURE_SECONDS and selected_character_id:
@@ -1043,7 +1102,10 @@ def main() -> None:
                     mode = "map"
                     departure_started_at = None
                 else:
-                    screen.draw_character_select(offers, selected_character_id, elapsed)
+                    screen.draw_character_select(
+                        offers, selected_character_id, elapsed,
+                        present=exit_confirmation is None,
+                    )
             elif (
                 mode == "floor_transition" and floor_map and floor_transition_target
                 and floor_transition_started_at is not None and selected_character_id
@@ -1106,6 +1168,7 @@ def main() -> None:
                     party=campaign_roster,
                     relic_ids=relic_ids,
                     scroll_y=map_scroll_y,
+                    present=exit_confirmation is None,
                 )
             elif mode == "shop":
                 screen.draw_shop(
@@ -1185,21 +1248,28 @@ def main() -> None:
                     is_reward=True,
                 )
             elif mode == "battle" and battle:
-                battle.update(now)
-                if tutorial:
+                if exit_confirmation is None:
+                    battle.update(now)
+                if tutorial and exit_confirmation is None:
                     tutorial.sync()
                 tutorial_popup = bool(tutorial and tutorial.open)
                 tutorial_order_hint = bool(tutorial and tutorial.battle.await_order_click and not tutorial_popup)
                 screen.draw(
-                    battle, now, floor_map.floor_number if floor_map else 1,
-                    present=not (tutorial_popup or tutorial_order_hint),
+                    battle, exit_confirmation_started_at if exit_confirmation else now,
+                    floor_map.floor_number if floor_map else 1,
+                    present=not (tutorial_popup or tutorial_order_hint or exit_confirmation),
                     show_round_intro=not tutorial_popup,
                 )
                 if tutorial and tutorial.open:
-                    screen.draw_tutorial_dialog(tutorial.text, tutorial.page, len(tutorial.pages))
+                    screen.draw_tutorial_dialog(
+                        tutorial.text, tutorial.page, len(tutorial.pages),
+                        present=exit_confirmation is None,
+                    )
                 elif tutorial_order_hint:
-                    screen.draw_tutorial_order_hint()
-                if tutorial and battle.phase == "victory" and tutorial.victory_explained and not tutorial.open:
+                    screen.draw_tutorial_order_hint(present=exit_confirmation is None)
+                if exit_confirmation is not None:
+                    pass
+                elif tutorial and battle.phase == "victory" and tutorial.victory_explained and not tutorial.open:
                     mode = "tutorial_reward"
                 elif tutorial and battle.phase == "defeat":
                     battle = None
@@ -1301,7 +1371,10 @@ def main() -> None:
                     coins, floor_map.floor_number if floor_map else 1,
                     floor_map=floor_map, character_id=selected_character_id,
                     party=campaign_roster, decks=campaign_decks, relic_ids=relic_ids,
+                    present=exit_confirmation is None,
                 )
+            if exit_confirmation is not None:
+                screen.draw_exit_confirmation(exit_confirmation, exit_confirmation_cursor)
             node_kind = (
                 floor_map.nodes[active_node_id].kind
                 if floor_map and active_node_id and active_node_id in floor_map.nodes else None

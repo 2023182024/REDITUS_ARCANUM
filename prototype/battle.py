@@ -1257,6 +1257,28 @@ class Battle:
             self.phase = "boss_revival"
             self.final_boss.started_at = time.monotonic() if now is None else now
 
+    def resume_after_pause(self, duration: float) -> None:
+        """Keep combat deadlines in place after an exit confirmation is dismissed."""
+        if duration <= 0:
+            return
+        for name in (
+            "timing_start", "enemy_skill_reveal_started_at", "multi_hit_next_at",
+            "result_started_at", "result_until", "round_intro_until",
+        ):
+            started_at = getattr(self, name, 0.0)
+            if started_at:
+                setattr(self, name, started_at + duration)
+        if self.final_boss and self.final_boss.started_at:
+            self.final_boss.started_at += duration
+        if self.attack_effect:
+            self.attack_effect = replace(
+                self.attack_effect, started_at=self.attack_effect.started_at + duration,
+            )
+        if self.defense_effect:
+            self.defense_effect = replace(
+                self.defense_effect, started_at=self.defense_effect.started_at + duration,
+            )
+
     def update(self, now: float | None = None) -> None:
         current = time.monotonic() if now is None else now
         if self.phase == "boss_collapse":
