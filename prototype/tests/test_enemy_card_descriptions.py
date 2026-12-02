@@ -22,7 +22,7 @@ class EnemyCardDescriptionsTest(unittest.TestCase):
 
     def test_side_specific_effect_descriptions(self):
         examples = (
-            ("pawn", "스톰", "방어 GOOD 이하", "GOOD 이상 적중"),
+            ("pawn", "스톰", "방어 PERFECT 실패", "GOOD 이상 적중"),
             ("barrel_jester", "엇박", "방어 PERFECT", "공격 MISS"),
             ("barrel_jester", "서프라이즈!", "다른 아군", "다른 적"),
             ("oracle_clock", "흘러버린 것", "모든 아군", "모든 적"),

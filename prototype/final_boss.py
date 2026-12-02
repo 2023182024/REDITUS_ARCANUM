@@ -47,7 +47,7 @@ def _card(
 
 PHASE_ONE = (
     _card("path 11 : 감시", "대상이 다음 행동에 공격하면 손패 1장 손실", "swan_watch", 0.65),
-    _card("path 13 : 통제", "방어 GOOD 이하 시 다음 턴에 기절", "swan_control", 0.75),
+    _card("path 13 : 통제", "PERFECT 방어 실패 시 다음 턴에 기절", "swan_control", 0.75),
     _card("path 15 : 보안", "다음 턴 종료까지 본체의 받는 피해 20% 감소", "swan_security", 0),
     _card("path 17 : 결속", "2연격 · 가한 HP 피해만큼 생존한 서브 유닛 회복", "swan_bond", 0.70, hits=2),
     _card("path 19 : 비의", "강한 단일 공격", "swan_mystery", 1.90, 0.98),
@@ -55,7 +55,7 @@ PHASE_ONE = (
 PHASE_TWO = (
     _card("사타리엘의 은닉", "다른 적이 생존하면 2턴간 본체를 지정할 수 없음", "swan_hide", 0.65),
     _card("타기리온의 비통", "2연격 · HP 피해 시 쇠약", "swan_grief", 0.65, 1.22, hits=2),
-    _card("사마엘의 기만", "4연격 · 방어 GOOD 이하 시 출혈", "swan_deceit", 0.38, 1.18, hits=4),
+    _card("사마엘의 기만", "4연격 · PERFECT 방어 실패 시 출혈", "swan_deceit", 0.38, 1.18, hits=4),
     _card("가말리엘의 유혹", "3연격 · 방어 실패 시 5턴간 강박", "swan_temptation", 0.52, 1.20, hits=3),
     _card("네헤모트의 공포", "3턴간 대상의 타이밍 판정 범위 감소", "swan_fear", 0.65),
     _card("코론존", "강한 단일 공격", "swan_choronzon", 2.20, 1.00),

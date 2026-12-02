@@ -210,7 +210,7 @@ FLOOR_THREE_SKILLS = {
     ),
     "pawn": (
         SkillCard("앙파상", "2회 판정", 0.50, 1.10, hit_count=2),
-        SkillCard("스톰", "방어 GOOD 이하 시 동료 추가 행동", 0.55, 1.15, effect_key="storm"),
+        SkillCard("스톰", "방어 PERFECT 실패 시 동료 추가 행동", 0.55, 1.15, effect_key="storm"),
     ),
     "twin_guard": (
         SkillCard("방어태세", "이번 턴 자신의 받는 피해 30% 감소", 0.60, 1.34, effect_key="guard_self"),
@@ -249,7 +249,7 @@ def _enemy_card_text(card: SkillCard, enemy_id: str) -> SkillCard:
     elif card.effect_key == "duel":
         enemy_text = player_text = "체력 피해 시 대상에게 맹목 3턴"
     elif card.effect_key == "storm":
-        enemy_text = "방어 GOOD 이하 시 동료 추가 행동"
+        enemy_text = "방어 PERFECT 실패 시 동료 추가 행동"
         player_text = "GOOD 이상 적중 시 동료 추가 행동"
     elif card.effect_key == "offbeat":
         enemy_text = "방어 PERFECT 시 자신 추가 행동"
