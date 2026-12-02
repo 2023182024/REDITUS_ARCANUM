@@ -174,7 +174,7 @@ def main() -> None:
             campaign_roster.extend(create_party(character_ids, campaign_decks))
             floor_map = FloorThree()
             floor_map.nodes["twins"].unlocked = False
-            floor_map.nodes["old_elite"].unlocked = True
+            floor_map.nodes["old_reward"].unlocked = True
             _, bottom, _, top = screen.map_viewport
             map_scroll_y = min(
                 screen.max_map_scroll(floor_map),
