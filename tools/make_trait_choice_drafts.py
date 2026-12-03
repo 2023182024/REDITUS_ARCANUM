@@ -14,6 +14,7 @@ from traits import TRAITS_BY_CHARACTER  # noqa: E402
 
 
 OUT = ROOT / "images" / "ui" / "trait_choice_drafts"
+GAME_ART = ROOT / "images" / "ui" / "trait_choice"
 SIZE = (1440, 960)
 SCALE = 2
 GOLD = (222, 183, 106)
@@ -186,8 +187,60 @@ def render(character_id: str, level: int) -> Image.Image:
     return canvas.convert("RGB").resize(SIZE, Image.Resampling.LANCZOS)
 
 
+def game_asset(size: tuple[int, int], paint) -> Image.Image:
+    canvas = Image.new("RGBA", (size[0] * SCALE, size[1] * SCALE))
+    paint(ImageDraw.Draw(canvas))
+    return canvas.resize(size, Image.Resampling.LANCZOS)
+
+
+def render_game_art() -> None:
+    GAME_ART.mkdir(parents=True, exist_ok=True)
+
+    def modal(draw):
+        rounded(draw, (76, 70, 1364, 890), 25, (17, 23, 38, 250), GOLD, 3)
+        rounded(draw, (88, 82, 1352, 878), 21, None, (86, 78, 65, 255), 1)
+        draw.line(xy((120, 215, 1320, 215)), fill=GOLD, width=2*SCALE)
+        draw.line(xy((120, 764, 1320, 764)), fill=(103, 91, 75), width=SCALE)
+    game_asset(SIZE, modal).save(GAME_ART / "modal.png", optimize=True)
+
+    for character_id, (_, _, accent) in CONFIG.items():
+        def portrait_frame(draw):
+            rounded(draw, (0, 0, 303, 485), 18, (25, 34, 53, 255), (*accent, 255), 2)
+            draw.line(xy((21, 21, 283, 21)), fill=accent, width=2*SCALE)
+        game_asset((304, 486), portrait_frame).save(
+            GAME_ART / f"portrait_{character_id}.png", optimize=True)
+
+        for state in ("selected", "available", "acquired"):
+            def card_frame(draw):
+                chosen = state == "acquired"
+                focused = state == "selected"
+                border = (84, 95, 112) if chosen else (accent if focused else GOLD)
+                fill = (14, 20, 33, 255) if chosen else (
+                    (36, 45, 65, 255) if focused else (27, 35, 53, 255))
+                rounded(draw, (0, 0, 271, 474), 15, fill, (*border, 255),
+                        3 if focused else 1)
+                if focused:
+                    rounded(draw, (8, 8, 263, 466), 11, None, (*accent, 150), 1)
+                draw.line(xy((25, 31, 247, 31)), fill=border, width=2*SCALE)
+                draw.line(xy((48, 243, 224, 243)), fill=(105, 100, 89), width=SCALE)
+                chip = (43, 56, 64, 255) if chosen else (
+                    (63, 52, 39, 255) if focused else (38, 47, 62, 255))
+                rounded(draw, (46, 408, 226, 447), 8, chip, (*border, 255), 1)
+            game_asset((272, 475), card_frame).save(
+                GAME_ART / f"card_{character_id}_{state}.png", optimize=True)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
+    render_game_art()
+    background = Image.open(ROOT / "images" / "backgrounds" /
+                            "floor1_battle_background.png").convert("RGB")
+    background = ImageOps.fit(background, SIZE, method=Image.Resampling.LANCZOS)
+    background = background.filter(ImageFilter.GaussianBlur(5)).convert("RGBA")
+    background = Image.alpha_composite(background,
+        Image.new("RGBA", SIZE, (6, 10, 20, 208)))
+    background.convert("RGB").save(ROOT / "images" / "ui" /
+                                   "trait_choice_background.png", optimize=True)
     for character_id in CONFIG:
         for level in (3,5,7):
             render(character_id, level).save(OUT / f"{character_id}_lv{level}.png", optimize=True)

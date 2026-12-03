@@ -123,6 +123,10 @@ class CampaignScreen(BattleScreen):
         self.level_up_spin_rect = (560, 250, 880, 330)
         self.level_up_result_confirm_rect = (460, 145, 980, 245)
         self.trait_choice_rects: list[tuple[int, int, int, int]] = []
+        self.trait_choice_confirm_rect = (1086, 110, 1309, 171)
+        self.trait_choice_background: p2d.Image | None = None
+        self.trait_choice_portraits: dict[str, p2d.Image] = {}
+        self.trait_choice_art: dict[str, p2d.Image] = {}
         self.relic_replace_rects: list[tuple[int, int, int, int]] = []
         self.relic_replace_cancel_rect = (580, 155, 860, 220)
         self.map_restart_rect = (50, 868, 202, 910)
@@ -1183,22 +1187,104 @@ class CampaignScreen(BattleScreen):
 
     def draw_trait_choice(self, hero: PlayerCharacter, traits: tuple[Trait, ...], cursor: int) -> None:
         self._clear_page()
-        self.panel(145, 130, 1150, 690, (20, 27, 41), GOLD)
-        self.text(720, 742, f"{hero.name.split(' · ')[0]} · Lv.{hero.level} 추가 특성", 29, GOLD, centered=True)
-        self.text(720, 697, "이번 강화에서 얻을 특성을 하나 선택하세요", 17, TEXT, centered=True)
-        self.trait_choice_rects.clear()
-        for index, trait in enumerate(traits):
-            left = 180 + index * 365
-            rect = (left, 280, left + 345, 630)
-            self.trait_choice_rects.append(rect)
-            highlighted = index == cursor or self._inside(*self.mouse_position, rect)
-            self.panel(left, 280, 345, 350, PANEL_LIGHT, GOLD if highlighted else LINE)
-            self.text(left + 172, 550, trait.name, 22, hero.accent, centered=True)
-            for line_index, line in enumerate(textwrap.wrap(trait.description, width=21)):
-                self.text(left + 172, 475 - line_index * 32, line, 16, TEXT, centered=True)
-            self.text(left + 172, 325, "선택", 15, GOLD if highlighted else MUTED, centered=True)
-        self.text(720, 208, "클릭 또는 ← → 이동 · Enter / Space 결정", 14, MUTED, centered=True)
+        if self.trait_choice_background is None:
+            self.trait_choice_background = p2d.load_image(
+                str(self.asset_root / "images" / "ui" / "trait_choice_background.png")
+            )
+        self.trait_choice_background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        portrait = self.trait_choice_portraits.get(hero.unit_id)
+        if portrait is None:
+            portrait = p2d.load_image(str(self.asset_root / "images" / f"{hero.unit_id}.png"))
+            self.trait_choice_portraits[hero.unit_id] = portrait
+
+        accent = hero.accent
+        name = hero.name.split(" · ")[0]
+        self._trait_choice_image("modal").draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        self.text(126, 852, "CHARACTER GROWTH", 13, GOLD)
+        self.text(126, 812, f"{name}  ·  Lv.{hero.level} 특성 선택", 39, TEXT, font_role="heading")
+        self.text(126, 774, "이번 강화에서 얻을 특성을 하나 선택하세요", 18, MUTED)
+        self.line(940, 819, 1260, 819, LINE)
+        for step, level in enumerate((3, 5, 7)):
+            x = 970 + step * 146
+            color = accent if level == hero.level else (MINT if level < hero.level else LINE)
+            self.circle(x, 819, 27, PANEL_LIGHT, filled=True)
+            self.circle(x, 819, 27, color)
+            self.text(x, 815, str(level), 23, TEXT if level == hero.level else color,
+                      centered=True, font_role="heading")
+            self.text(x, 780, "선택 중" if level == hero.level else ("완료" if level < hero.level else "예정"),
+                      12, color, centered=True)
+
+        self.image_stretched(self._trait_choice_image(f"portrait_{hero.unit_id}"),
+                             112, 230, 304, 486)
+        portrait_width = min(284, round(430 * portrait.w / portrait.h))
+        portrait_height = round(portrait_width * portrait.h / portrait.w)
+        self.image(portrait, 264, 465, portrait_width, portrait_height)
+        self.panel(132, 244, 264, 49, INK, accent)
+        role = {"A": "수호 · 격려", "B": "회피 · 반격", "C": "치유 · 보호", "D": "연격 · 중첩"}[hero.unit_id]
+        self.text(264, 266, f"{name}  |  {role}", 17, TEXT, centered=True, font_role="heading")
+        self.text(264, 219, f"보유 특성  {len(hero.bonus_traits)} / 3", 14, MUTED, centered=True)
+
+        available = {trait.key: index for index, trait in enumerate(traits)}
+        all_traits = TRAITS_BY_CHARACTER[hero.unit_id]
+        self.trait_choice_rects = [
+            (441 + all_traits.index(trait) * 299, 230,
+             713 + all_traits.index(trait) * 299, 705)
+            for trait in traits
+        ]
+        for slot, trait in enumerate(all_traits):
+            left = 441 + slot * 299
+            center = left + 136
+            chosen = trait.key in hero.bonus_traits
+            focused = available.get(trait.key) == cursor and not chosen
+            border = LINE if chosen else (accent if focused else GOLD)
+            state = "acquired" if chosen else ("selected" if focused else "available")
+            self.image_stretched(self._trait_choice_image(f"card_{hero.unit_id}_{state}"),
+                                 left, 230, 272, 475)
+            self.text(left + 24, 679, f"0{slot + 1}", 15, border, font_role="heading")
+            self._draw_trait_sigil(center, 586, slot, LINE if chosen else accent)
+            self.text(center, 502, trait.name, 25, MUTED if chosen else TEXT,
+                      centered=True, font_role="heading")
+            for line_number, line in enumerate(textwrap.wrap(trait.description, width=14)):
+                self.text(center, 421 - line_number * 29, line, 18,
+                          MUTED if chosen else TEXT, centered=True)
+            self.text(center, 271, "획득 완료" if chosen else ("선택 중" if focused else "선택 가능"),
+                      15, MUTED if chosen else border, centered=True)
+
+        self.text(126, 155, "획득 완료된 특성은 다시 선택할 수 없습니다", 14, MUTED)
+        self.text(126, 122, "마우스 선택  ·  ← → 이동  ·  Enter / Space 확정", 15, TEXT)
+        confirm = self.trait_choice_confirm_rect
+        hovered = self._inside(*self.mouse_position, confirm)
+        self.panel(confirm[0], confirm[1], confirm[2] - confirm[0], confirm[3] - confirm[1],
+                   (83, 66, 41) if hovered else (63, 52, 39), GOLD)
+        self.text((confirm[0] + confirm[2]) // 2, 140, "이 특성 선택", 20, GOLD,
+                  centered=True, font_role="heading")
         p2d.update_canvas()
+
+    def _trait_choice_image(self, name: str) -> p2d.Image:
+        image = self.trait_choice_art.get(name)
+        if image is None:
+            image = p2d.load_image(str(self.asset_root / "images" / "ui" / "trait_choice" / f"{name}.png"))
+            self.trait_choice_art[name] = image
+        return image
+
+    def _draw_trait_sigil(self, x: int, y: int, slot: int, accent: tuple[int, int, int]) -> None:
+        self.circle(x, y, 46, accent)
+        self.circle(x, y, 37, GOLD)
+        if slot == 0:
+            self.line(x - 22, y + 18, x, y + 30, accent)
+            self.line(x, y + 30, x + 22, y + 18, accent)
+            self.line(x - 22, y + 18, x - 18, y - 14, accent)
+            self.line(x + 22, y + 18, x + 18, y - 14, accent)
+            self.line(x - 18, y - 14, x, y - 30, accent)
+            self.line(x + 18, y - 14, x, y - 30, accent)
+        elif slot == 1:
+            self.line(x - 24, y - 24, x + 24, y + 24, accent)
+            self.line(x - 24, y + 24, x + 24, y - 24, accent)
+            self.circle(x, y, 8, GOLD, filled=True)
+        else:
+            for dx, dy in ((0, 32), (30, 0), (0, -32), (-30, 0)):
+                self.line(x, y, x + dx, y + dy, accent)
+            self.circle(x, y, 8, GOLD, filled=True)
 
     def draw_relic_replacement(
         self, relic_ids: list[str], new_relic_id: str, coins: int, price: int,
@@ -1265,6 +1351,9 @@ class CampaignScreen(BattleScreen):
 
     def trait_choice_at(self, x: int, y: int) -> int | None:
         return next((index for index, rect in enumerate(self.trait_choice_rects) if self._inside(x, y, rect)), None)
+
+    def trait_choice_confirm_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.trait_choice_confirm_rect)
 
     def relic_replace_at(self, x: int, y: int) -> int | None:
         for index, rect in enumerate(self.relic_replace_rects):

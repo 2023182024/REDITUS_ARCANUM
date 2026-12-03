@@ -969,9 +969,12 @@ def main() -> None:
                         ):
                             confirm_level_up_result()
                     elif mode == "trait_choice" and pending_trait_character_id:
-                        choice = screen.trait_choice_at(x, y)
-                        if choice is not None:
-                            choose_trait(choice)
+                        if screen.trait_choice_confirm_clicked(x, y):
+                            choose_trait(trait_choice_cursor)
+                        else:
+                            choice = screen.trait_choice_at(x, y)
+                            if choice is not None:
+                                trait_choice_cursor = choice
                     elif mode == "shop":
                         if screen.shop_leave_clicked(x, y):
                             leave_shop()
