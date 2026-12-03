@@ -711,10 +711,6 @@ def main() -> None:
                     elif mode == "reward_upgrade_target":
                         hover_index = screen.reward_character_at(x, y)
                         reward_character_cursor = hover_index if hover_index is not None else -1
-                    elif mode == "trait_choice":
-                        hover_index = screen.trait_choice_at(x, y)
-                        if hover_index is not None:
-                            trait_choice_cursor = hover_index
                     elif mode == "reward":
                         if reward_stage == "card":
                             hover_index = screen.reward_choice_at(x, y)
