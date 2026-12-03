@@ -22,7 +22,6 @@ class FakeImage:
 
 class SelfDestructTest(unittest.TestCase):
     def _detonate(self, battle, source, skill):
-        delayed = skill.effect_key == "swan_versailles"
         original_hp = {hero.unit_id: hero.hp for hero in battle.party}
         battle.phase = "defense_timing"
         battle.incoming_source = source
@@ -30,30 +29,27 @@ class SelfDestructTest(unittest.TestCase):
         battle.incoming_skill = skill
         with patch("battle.time.monotonic", return_value=100.0):
             battle._resolve_enemy_attack("PERFECT")
-        self.assertEqual(source.alive, delayed)
-        self.assertEqual(battle.phase, "self_destruct" if delayed else "result")
-        self.assertEqual(source.unit_id in battle.self_destructed_ids, not delayed)
+        self.assertTrue(source.alive)
+        self.assertEqual(battle.phase, "self_destruct")
+        self.assertNotIn(source.unit_id, battle.self_destructed_ids)
         self.assertNotIn("self_destruct", battle.sfx_events)
         effect = battle.self_destruct_effect
-        self.assertEqual(effect.started_at, 100.0 if delayed else battle.result_until)
-        if delayed:
-            self.assertEqual(effect.quality, "PERFECT")
-            self.assertEqual({hero.unit_id: hero.hp for hero in battle.party}, original_hp)
+        self.assertEqual(effect.started_at, 100.0)
+        self.assertEqual(effect.quality, "PERFECT")
+        self.assertEqual({hero.unit_id: hero.hp for hero in battle.party}, original_hp)
 
         battle.update(effect.started_at - 0.01)
-        self.assertEqual(battle.phase, "self_destruct" if delayed else "result")
+        self.assertEqual(battle.phase, "self_destruct")
         battle.update(effect.started_at)
         self.assertEqual(battle.phase, "self_destruct")
         battle.update(effect.blast_at - 0.01)
         self.assertNotIn("self_destruct", battle.sfx_events)
-        if delayed:
-            self.assertEqual({hero.unit_id: hero.hp for hero in battle.party}, original_hp)
+        self.assertEqual({hero.unit_id: hero.hp for hero in battle.party}, original_hp)
         battle.update(effect.blast_at)
-        if delayed:
-            self.assertFalse(source.alive)
-            self.assertIn(source.unit_id, battle.self_destructed_ids)
-            self.assertTrue(all(hero.hp < original_hp[hero.unit_id] for hero in battle.party))
-            self.assertEqual(battle.result_started_at, effect.blast_at)
+        self.assertFalse(source.alive)
+        self.assertIn(source.unit_id, battle.self_destructed_ids)
+        self.assertTrue(all(hero.hp < original_hp[hero.unit_id] for hero in battle.party))
+        self.assertEqual(battle.result_started_at, effect.blast_at)
         battle.update(effect.blast_at + 0.01)
         self.assertEqual(battle.sfx_events.count("self_destruct"), 1)
         battle.update(effect.ends_at)

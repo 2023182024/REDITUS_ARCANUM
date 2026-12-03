@@ -1109,7 +1109,7 @@ class Battle:
             return
         boss = self.final_boss
         key = skill.effect_key
-        if key == "swan_versailles" and self.self_destruct_effect is None:
+        if key in ("promotion", "swan_versailles") and self.self_destruct_effect is None:
             self.self_destruct_effect = SelfDestructEffectState(
                 source.unit_id, target.unit_id, key, time.monotonic(), quality,
             )
@@ -1201,12 +1201,6 @@ class Battle:
         self.phase = "result"
         self.result_after = "actor"
         self.result_until = time.monotonic() + 0.9
-        if detonates and key != "swan_versailles":
-            self.self_destruct_effect = SelfDestructEffectState(
-                source.unit_id, target.unit_id, key, self.result_until,
-            )
-            self.self_destruct_sound_played = False
-
     def _apply_copied_effect(
         self, source: Enemy, target: PlayerCharacter, card: SkillCard, quality: str, hp_damage: int,
     ) -> None:
@@ -1334,7 +1328,7 @@ class Battle:
         if effect and not self.self_destruct_sound_played and current >= effect.blast_at:
             self.sfx_events.append("self_destruct")
             self.self_destruct_sound_played = True
-            if effect.skill_key == "swan_versailles" and effect.quality is not None:
+            if effect.quality is not None:
                 self._resolve_enemy_attack(effect.quality)
                 self.result_started_at = current
                 self.phase = "self_destruct"
