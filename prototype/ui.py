@@ -1219,6 +1219,8 @@ class BattleScreen:
                 self._draw_incoming_target_arrow(battle)
         elif battle.phase == "result":
             self._draw_result(battle, now)
+        elif battle.phase == "self_destruct" and battle.result_target_id and battle.self_destruct_sound_played:
+            self._draw_result(battle, now)
         elif battle.phase == "boss_false_victory":
             self._draw_end_card("전투 승리", "기계 백조를 쓰러뜨렸습니다.", True)
             x1, y1, x2, y2 = BOSS_VICTORY_CONFIRM
@@ -1434,9 +1436,15 @@ class BattleScreen:
         if main and self._draw_boss_transition(battle, now, x, foot_y, sprite):
             return
         layered_qliphoth = bool(main and boss.stage == 2)
-        if not enemy.alive and enemy.unit_id in battle.self_destructed_ids:
+        self_destructing = (
+            battle.self_destruct_effect is not None
+            and battle.self_destruct_effect.source_id == enemy.unit_id
+            and now < battle.self_destruct_effect.ends_at
+        )
+        if self_destructing or (not enemy.alive and enemy.unit_id in battle.self_destructed_ids):
             self._draw_self_destruct(battle, enemy, now, x, foot_y, sprite)
-            self.text(marker_x, marker_y, "DOWN", 14, MUTED, centered=True)
+            if not enemy.alive:
+                self.text(marker_x, marker_y, "DOWN", 14, MUTED, centered=True)
         elif layered_qliphoth and not enemy.alive:
             # Keep the last standing pose during the hit result. The dedicated
             # final-death animation takes over when that result has finished.
@@ -1543,7 +1551,7 @@ class BattleScreen:
             final_size = max(240, round(sprite.width * 2.2))
         else:
             image = self.final_dark_boom
-            final_size = DESIGN_HEIGHT
+            final_size = round(DESIGN_HEIGHT * 1.35)
         size = round(final_size * (0.28 + 0.72 * (1 - (1 - progress) ** 2)))
         image.opacify(1 - progress ** 1.5)
         try:

@@ -51,6 +51,7 @@ class SelfDestructEffectState:
     target_id: str
     skill_key: str
     started_at: float
+    quality: str | None = None
 
     @property
     def move_duration(self) -> float:
@@ -1108,6 +1109,13 @@ class Battle:
             return
         boss = self.final_boss
         key = skill.effect_key
+        if key == "swan_versailles" and self.self_destruct_effect is None:
+            self.self_destruct_effect = SelfDestructEffectState(
+                source.unit_id, target.unit_id, key, time.monotonic(), quality,
+            )
+            self.self_destruct_sound_played = False
+            self.phase = "self_destruct"
+            return
         self.defense_effect = None
         neira_evasion = (
             target.unit_id == "B"
@@ -1193,7 +1201,7 @@ class Battle:
         self.phase = "result"
         self.result_after = "actor"
         self.result_until = time.monotonic() + 0.9
-        if detonates:
+        if detonates and key != "swan_versailles":
             self.self_destruct_effect = SelfDestructEffectState(
                 source.unit_id, target.unit_id, key, self.result_until,
             )
@@ -1326,11 +1334,15 @@ class Battle:
         if effect and not self.self_destruct_sound_played and current >= effect.blast_at:
             self.sfx_events.append("self_destruct")
             self.self_destruct_sound_played = True
+            if effect.skill_key == "swan_versailles" and effect.quality is not None:
+                self._resolve_enemy_attack(effect.quality)
+                self.result_started_at = current
+                self.phase = "self_destruct"
         if self.phase == "boss_collapse":
             if current - self.final_boss.started_at >= COLLAPSE_DURATION:
                 self.phase = "boss_false_victory"
         elif self.phase == "boss_final_death":
-            if current - self.final_boss.started_at >= FINAL_DEATH_DURATION:
+            if current >= self.final_boss.started_at + FINAL_DEATH_DURATION:
                 self.phase = "boss_final_clear"
                 for hero in self.party:
                     hero.clear_battle_effects()
