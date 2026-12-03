@@ -120,13 +120,14 @@ class CampaignScreen(BattleScreen):
         self.shop_reroll_rect = (902, 91, 1130, 170)
         self.shop_leave_rect = (1150, 91, 1385, 170)
         self.level_up_stat_rects: dict[str, tuple[int, int, int, int]] = {}
-        self.level_up_spin_rect = (560, 250, 880, 330)
-        self.level_up_result_confirm_rect = (460, 145, 980, 245)
+        self.level_up_spin_rect = (1050, 260, 1285, 350)
+        self.level_up_result_confirm_rect = (1086, 110, 1309, 171)
         self.trait_choice_rects: list[tuple[int, int, int, int]] = []
         self.trait_choice_confirm_rect = (1086, 110, 1309, 171)
         self.trait_choice_background: p2d.Image | None = None
         self.trait_choice_portraits: dict[str, p2d.Image] = {}
         self.trait_choice_art: dict[str, p2d.Image] = {}
+        self.growth_art: dict[str, p2d.Image] = {}
         self.relic_replace_rects: list[tuple[int, int, int, int]] = []
         self.relic_replace_cancel_rect = (580, 155, 860, 220)
         self.map_restart_rect = (50, 868, 202, 910)
@@ -1109,6 +1110,69 @@ class CampaignScreen(BattleScreen):
             self.text(left + 145, bottom + 36, "선택하여 강화", 13, GOLD if hovered else MUTED)
         p2d.update_canvas()
 
+    def _growth_image(self, name: str) -> p2d.Image:
+        image = self.growth_art.get(name)
+        if image is None:
+            image = p2d.load_image(str(self.asset_root / "images" / "ui" / "growth" / f"{name}.png"))
+            self.growth_art[name] = image
+        return image
+
+    def _draw_growth_scene(
+        self, character_id: str, title: str, subtitle: str, badge: str,
+    ) -> tuple[int, int, int]:
+        self._clear_page()
+        if self.trait_choice_background is None:
+            self.trait_choice_background = p2d.load_image(
+                str(self.asset_root / "images" / "ui" / "trait_choice_background.png")
+            )
+        self.trait_choice_background.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        self._trait_choice_image("modal").draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
+        accent = character_info(character_id)["accent"]
+        portrait = self.trait_choice_portraits.get(character_id)
+        if portrait is None:
+            portrait = p2d.load_image(str(self.asset_root / "images" / f"{character_id}.png"))
+            self.trait_choice_portraits[character_id] = portrait
+        self.image_stretched(self._trait_choice_image(f"portrait_{character_id}"),
+                             112, 230, 304, 486)
+        portrait_width = min(284, round(430 * portrait.w / portrait.h))
+        portrait_height = round(portrait_width * portrait.h / portrait.w)
+        self.image(portrait, 264, 465, portrait_width, portrait_height)
+        name = character_info(character_id)["name"].split(" · ")[0]
+        self.panel(132, 244, 264, 49, INK, accent)
+        self.text(264, 266, name, 18, TEXT, centered=True, font_role="heading")
+        self.text(126, 852, "CHARACTER GROWTH", 13, GOLD)
+        self.text(126, 812, title, 39, TEXT, font_role="heading")
+        self.text(126, 774, subtitle, 18, MUTED)
+        self.panel(1090, 796, 219, 57, (37, 47, 65), accent)
+        self.text(1200, 820, badge, 17, accent, centered=True, font_role="heading")
+        return accent
+
+    @staticmethod
+    def _growth_preview(hero: PlayerCharacter, stat: str) -> tuple[int, int, int]:
+        base, bonus, current = {
+            "hp": (hero.base_max_hp, hero.bonus_max_hp, hero.max_hp),
+            "attack": (hero.base_attack, hero.bonus_attack, hero.attack),
+            "speed": (hero.base_speed, hero.bonus_speed, hero.speed),
+        }[stat]
+        next_base = round(base * (1 + (hero.level_bonus_pct + 10) / 100) + bonus)
+        low, high = hero.level_up_roll_range(stat)
+        return current, next_base + low, next_base + high
+
+    def _draw_growth_stat_icon(self, stat: str, x: int, y: int, color: tuple[int, int, int]) -> None:
+        self.circle(x, y, 39, color)
+        if stat == "hp":
+            self.circle(x - 12, y + 9, 13, color)
+            self.circle(x + 12, y + 9, 13, color)
+            self.line(x - 24, y + 5, x, y - 25, color)
+            self.line(x + 24, y + 5, x, y - 25, color)
+        elif stat == "attack":
+            self.line(x - 22, y - 24, x + 22, y + 24, color)
+            self.line(x - 22, y + 24, x + 22, y - 24, color)
+            self.circle(x, y, 7, GOLD, filled=True)
+        else:
+            for offset in (-13, 0, 13):
+                self.line(x - 24, y + offset, x + 24, y + offset + 12, color)
+
     def draw_level_up(
         self,
         hero: PlayerCharacter,
@@ -1119,34 +1183,61 @@ class CampaignScreen(BattleScreen):
         coins: int,
         *,
         reward: bool = False,
+        present: bool = True,
     ) -> None:
-        self._clear_page()
-        self.panel(215, 192, 1010, 610, (20, 27, 41), GOLD)
-        heading = "보상 · 레벨 강화" if reward else "레벨 강화"
-        self.text(720, 748, f"{hero.name} · {heading}", 28, GOLD, centered=True)
-        self.text(720, 706, f"Lv.{hero.level} → Lv.{hero.level + 1}  ·  전체 스탯 +10%p", 17, TEXT, centered=True)
-        price_label = "무료 보상" if reward else f"코인 {coins}"
-        self.text(720, 672, f"{price_label}  ·  추가 강화 수치 {roll_range[0]}~{roll_range[1]} 룰렛", 14, MUTED, centered=True)
+        name = hero.name.split(" · ")[0]
+        accent = self._draw_growth_scene(
+            hero.unit_id,
+            f"{name}  ·  Lv.{hero.level} → Lv.{hero.level + 1} 강화",
+            "모든 기본 능력치 +10%p  ·  추가 수치를 받을 능력치를 선택하세요",
+            "보상 강화" if reward else "상점 강화",
+        )
+        self.text(264, 218, f"Lv.{hero.level}  →  Lv.{hero.level + 1}",
+                  15, MUTED, centered=True)
         stat_labels = {"hp": "최대 체력", "attack": "공격력", "speed": "속도"}
         self.level_up_stat_rects.clear()
-        for stat, center_x in (("hp", 405), ("attack", 720), ("speed", 1035)):
-            rect = (center_x - 130, 450, center_x + 130, 580)
+        for index, stat in enumerate(("hp", "attack", "speed")):
+            left = 441 + index * 299
+            center_x = left + 136
+            rect = (left, 420, left + 272, 705)
             self.level_up_stat_rects[stat] = rect
             selected = stat == selected_stat
-            self.panel(
-                rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1],
-                (52, 48, 42) if selected else PANEL_LIGHT,
-                GOLD if selected else LINE,
-            )
-            value = hero.max_hp if stat == "hp" else hero.attack if stat == "attack" else hero.speed
-            self.text(center_x, 530, stat_labels[stat], 18, GOLD if selected else TEXT, centered=True)
-            self.text(center_x, 492, f"현재 {value}", 14, MUTED, centered=True)
-        spinning_label = f"룰렛  {number}" if spinning else "룰렛 시작"
-        self.panel(*self.level_up_spin_rect[:2], self.level_up_spin_rect[2] - self.level_up_spin_rect[0], self.level_up_spin_rect[3] - self.level_up_spin_rect[1], (52, 48, 42), GOLD)
-        self.text(720, 279, spinning_label, 20, GOLD if selected_stat else MUTED, centered=True)
-        instruction = "SPACE를 눌러 룰렛을 멈추세요" if spinning else "스탯을 선택한 뒤 룰렛을 시작하세요"
-        self.text(720, 228, instruction, 14, MUTED, centered=True)
-        p2d.update_canvas()
+            frame = self._growth_image(f"stat_{hero.unit_id}_{'selected' if selected else 'available'}")
+            self.image_stretched(frame, left, 420, 272, 285)
+            self.text(left + 24, 679, f"0{index + 1}", 15,
+                      accent if selected else GOLD, font_role="heading")
+            self._draw_growth_stat_icon(stat, center_x, 608, accent if selected else GOLD)
+            self.text(center_x, 551, stat_labels[stat], 24, TEXT,
+                      centered=True, font_role="heading")
+            current, low, high = self._growth_preview(hero, stat)
+            self.text(center_x, 500, f"현재 {current}", 17, MUTED, centered=True)
+            self.text(center_x, 461, f"선택 시 {low}~{high}", 16,
+                      accent if selected else GOLD, centered=True)
+
+        self.image_stretched(self._growth_image("roulette"), 441, 230, 870, 158)
+        self.text(476, 345, "추가 수치 룰렛", 21, GOLD, font_role="heading")
+        if selected_stat:
+            self.text(476, 308, f"{stat_labels[selected_stat]}에 +{roll_range[0]}~+{roll_range[1]}",
+                      16, TEXT)
+        else:
+            self.text(476, 308, "능력치를 먼저 선택하세요", 16, MUTED)
+        self.text(929, 302, str(number) if spinning else "—", 46,
+                  GOLD if spinning else MUTED, centered=True, font_role="heading")
+        button = self.level_up_spin_rect
+        self.panel(
+            button[0], button[1], button[2] - button[0], button[3] - button[1],
+            (83, 66, 41) if selected_stat else (34, 42, 55),
+            GOLD if selected_stat else LINE,
+        )
+        self.text((button[0] + button[2]) // 2, 303,
+                  "멈추기" if spinning else "룰렛 시작", 22,
+                  GOLD if selected_stat else MUTED, centered=True, font_role="heading")
+        self.text(126, 154, "카드를 클릭해 능력치 선택 · 룰렛 버튼으로 시작 · 클릭/Space로 멈춤", 15, TEXT)
+        self.text(126, 121, "같은 능력치를 연속 강화하면 룰렛 범위가 좁아집니다", 14, MUTED)
+        self.text(264, 186, "무료 보상" if reward else f"보유 코인 {coins}",
+                  14, GOLD, centered=True)
+        if present:
+            p2d.update_canvas()
 
     def draw_level_up_result(
         self,
@@ -1155,35 +1246,60 @@ class CampaignScreen(BattleScreen):
         roll: int,
         before: dict[str, int],
         after: dict[str, int],
+        *,
+        present: bool = True,
     ) -> None:
-        self._clear_page()
-        self.panel(250, 120, 940, 690, (20, 27, 41), GOLD)
-        self.text(720, 728, "강화 완료", 30, GOLD, centered=True)
-        self.text(720, 686, f"{hero_name} · {stat_name} +{roll}", 16, TEXT, centered=True)
-        self.text(780, 630, "강화 전", 15, MUTED, centered=True)
-        self.text(1000, 630, "강화 후", 15, MINT, centered=True)
-
-        rows = (
-            ("레벨", "level"),
-            ("현재 체력", "hp"),
-            ("최대 체력", "max_hp"),
-            ("공격력", "attack"),
-            ("속도", "speed"),
+        character_id = next(
+            (identifier for identifier in "ABCD" if character_info(identifier)["name"] == hero_name),
+            "A",
         )
-        for index, (label, key) in enumerate(rows):
-            y = 575 - index * 57
-            self.line(390, y - 23, 1050, y - 23, LINE)
-            self.text(430, y, label, 16, TEXT)
-            self.text(780, y, str(before[key]), 16, MUTED, centered=True)
+        short_name = hero_name.split(" · ")[0]
+        unlocks_trait = after["level"] in (3, 5, 7)
+        accent = self._draw_growth_scene(
+            character_id,
+            f"{short_name}  ·  Lv.{after['level']} 강화 완료",
+            f"모든 기본 능력치가 올랐고 {stat_name}에 룰렛 보너스 +{roll}이 추가되었습니다",
+            "추가 특성 해금" if unlocks_trait else "강화 완료",
+        )
+        self.text(264, 218, f"Lv.{before['level']}  →  Lv.{after['level']}",
+                  15, MUTED, centered=True)
+        self.image_stretched(self._growth_image("result"), 441, 252, 870, 452)
+        self.text(490, 659, "능력치", 17, GOLD, font_role="heading")
+        self.text(863, 659, "강화 전", 16, MUTED, centered=True)
+        self.text(1089, 659, "강화 후", 16, MINT, centered=True)
+        self.text(1221, 659, "증가", 16, GOLD, centered=True)
+        rows = (
+            ("최대 체력", "max_hp", 585),
+            ("공격력", "attack", 503),
+            ("속도", "speed", 421),
+            ("현재 체력", "hp", 339),
+        )
+        for label, key, y in rows:
+            chosen = label == stat_name
+            if chosen:
+                self.rect(458, y - 29, 4, 58, accent)
+            self.text(490, y, label, 19, accent if chosen else TEXT,
+                      font_role="heading" if chosen else "ui")
+            self.text(863, y, str(before[key]), 19, MUTED, centered=True)
+            self.text(976, y, "→", 20, GOLD, centered=True)
+            self.text(1089, y, str(after[key]), 21, accent if chosen else MINT,
+                      centered=True)
             increase = after[key] - before[key]
-            after_text = f"{after[key]}  (+{increase})" if increase > 0 else str(after[key])
-            self.text(1000, y, after_text, 16, MINT, centered=True)
-
+            self.text(1221, y, f"+{increase}" if increase > 0 else "—", 18,
+                      accent if chosen else MUTED, centered=True)
+        self.text(476, 285, f"공통 성장: 기본 능력치 +10%p     선택 보너스: {stat_name} +{roll}",
+                  15, TEXT)
+        self.text(126, 141, "확인 버튼을 누르거나 Enter / Space를 누르세요", 15, TEXT)
+        if unlocks_trait:
+            self.text(126, 109, "이어서 새로운 특성을 선택합니다", 14, accent)
         rect = self.level_up_result_confirm_rect
-        self.text(720, 275, "확인 버튼을 누르거나 Enter / Space를 누르세요", 13, MUTED, centered=True)
-        self.panel(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], (52, 48, 42), GOLD)
-        self.text((rect[0] + rect[2]) / 2, rect[1] + 35, "확인", 20, GOLD, centered=True)
-        p2d.update_canvas()
+        self.panel(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1],
+                   (63, 52, 39), GOLD)
+        self.text((rect[0] + rect[2]) // 2, 140,
+                  "특성 선택으로" if unlocks_trait else "확인", 19, GOLD,
+                  centered=True, font_role="heading")
+        if present:
+            p2d.update_canvas()
 
     def draw_trait_choice(self, hero: PlayerCharacter, traits: tuple[Trait, ...], cursor: int) -> None:
         self._clear_page()
