@@ -29,7 +29,7 @@ TRAITS_BY_CHARACTER = {
     ),
     "C": (
         Trait("lumiel_hidden", "고요한 성역", "적에게 공격받을 확률 감소"),
-        Trait("lumiel_healing", "치유의 증폭", "자신의 카드로 주는 아군 회복량 2배"),
+        Trait("lumiel_healing", "치유 증폭", "자신의 카드로 주는 아군 회복량 2배"),
         Trait("lumiel_hand_heal", "아르카나의 축복", "차례 시작 시 손패 수만큼 모든 아군 회복"),
     ),
     "D": (
