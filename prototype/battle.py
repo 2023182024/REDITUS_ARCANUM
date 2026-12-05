@@ -234,6 +234,8 @@ class Battle:
         )
         capacity = (3 if higher_tier else 2) + int(self.encounter_id.startswith("floor3_"))
         for enemy in self.enemies:
+            if self.final_boss and enemy is self.final_boss.boss:
+                continue
             enemy.hand_capacity = capacity
             enemy.refill_hand()
 
@@ -593,12 +595,13 @@ class Battle:
         self._note(f"{enemy.name} · 휴식했습니다.")
 
     def _enemy_action(self, enemy: Enemy) -> bool:
+        is_final_boss = bool(self.final_boss and enemy is self.final_boss.boss)
         scripted_finisher = (
             bool(self.final_boss and self.final_boss.detonation_due(enemy, self.round))
             or self.promotion_rounds.get(enemy.unit_id, self.round + 1) <= self.round
         )
         # Scripted self-destruction keeps its established turn even after the hidden hand is empty.
-        if enemy.hand_count <= 0 and not scripted_finisher:
+        if enemy.hand_count <= 0 and not scripted_finisher and not is_final_boss:
             self._enemy_rest(enemy)
             return False
         # Resting heroes are less likely to be selected as an enemy's target.
@@ -634,7 +637,8 @@ class Battle:
                 return False
             copied = self.rng.choice(cards)
             skill = replace(copied, name=f"밑장 빼기 · {copied.name}", source_enemy_id=enemy.sprite_id)
-        enemy.hand_count = max(0, enemy.hand_count - 1)
+        if not is_final_boss:
+            enemy.hand_count = max(0, enemy.hand_count - 1)
         self.incoming_source = enemy
         is_support = skill.effect_key in SUPPORT_EFFECTS or (skill.power == 0 and skill.effect_key == "guard_self")
         self.incoming_target = None if is_support else target

@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from battle import Battle
-from final_boss import BASILEUS_ID, ENCOUNTER_ID, REVIVAL_DURATION
+from final_boss import BASILEUS_ID, COMMON, ENCOUNTER_ID, REVIVAL_DURATION
 
 
 class EnemyHandTest(unittest.TestCase):
@@ -23,10 +23,16 @@ class EnemyHandTest(unittest.TestCase):
         ):
             with self.subTest(encounter=encounter):
                 battle = Battle(["A"], encounter)
+                counted_enemies = [
+                    enemy for enemy in battle.enemies
+                    if not (battle.final_boss and enemy is battle.final_boss.boss)
+                ]
                 self.assertTrue(all(
                     enemy.hand_capacity == capacity and enemy.hand_count == capacity
-                    for enemy in battle.enemies
+                    for enemy in counted_enemies
                 ))
+                if battle.final_boss:
+                    self.assertEqual(battle.final_boss.boss.hand_count, 0)
 
     def test_card_use_and_loss_deplete_hand_then_rest_refills_it(self):
         battle = Battle(["A"], "corridor")
@@ -62,7 +68,8 @@ class EnemyHandTest(unittest.TestCase):
         battle.final_boss.started_at = 0
         battle.update(REVIVAL_DURATION + 0.01)
         self.assertEqual(battle.final_boss.stage, 2)
-        self.assertTrue(all(enemy.hand_count == 4 for enemy in battle.enemies))
+        self.assertEqual(battle.final_boss.boss.hand_count, 0)
+        self.assertTrue(all(enemy.hand_count == 4 for enemy in battle.enemies[1:]))
 
         battle.round = 10
         battle._begin_round()
@@ -73,6 +80,34 @@ class EnemyHandTest(unittest.TestCase):
         )
         self.assertTrue(battle._enemy_action(basileus))
         self.assertEqual(battle.incoming_skill.effect_key, "swan_versailles")
+
+    def test_final_boss_never_rests_and_common_cards_keep_five_round_schedule(self):
+        battle = Battle(["A", "B"], ENCOUNTER_ID)
+
+        def boss_actions() -> list[str]:
+            boss = battle.final_boss.boss
+            used = []
+            for index, entry in enumerate(battle.order):
+                if entry.actor is boss:
+                    battle.order_index = index
+                    self.assertTrue(battle._enemy_action(boss))
+                    used.append(battle.incoming_skill.effect_key)
+            self.assertEqual(boss.hand_count, 0)
+            return used
+
+        self.assertEqual(boss_actions()[-1], COMMON[0].effect_key)
+        battle.round = 2
+        battle.enemies = battle.final_boss.start_second_stage(battle.round)
+        battle._initialize_enemy_hands()
+        for round_number in range(2, 7):
+            battle.round = round_number
+            battle._begin_round()
+            used = boss_actions()
+            self.assertEqual(len(used), 3)
+            if round_number == 6:
+                self.assertEqual(used[-1], COMMON[1].effect_key)
+            else:
+                self.assertFalse(any(key in {card.effect_key for card in COMMON} for key in used))
 
     def test_revived_support_returns_with_full_hand(self):
         battle = Battle(["A"], ENCOUNTER_ID)

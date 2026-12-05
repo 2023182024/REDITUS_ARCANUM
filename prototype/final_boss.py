@@ -17,7 +17,6 @@ BOSS_ID = "final_swan"
 SERPENT_ID = "final_serpent"
 BLADE_ID = "final_blade"
 BASILEUS_ID = "basileus"
-HAND_LIMIT = 5
 COLLAPSE_DURATION = 0.72
 FINAL_DEATH_ABSORB_DURATION = 2.25
 FINAL_DEATH_DURATION = 3.65
@@ -127,7 +126,6 @@ def _enemy(
 class FinalBoss:
     def __init__(self) -> None:
         self.stage = 1
-        self.first_round = 1
         self.started_at = 0.0
         self.common_index = 0
         self.last_common_round = 0
@@ -135,8 +133,6 @@ class FinalBoss:
         self.basileus_spawn_round = 0
         self.revive_at: dict[str, int] = {}
         self.timed: dict[str, int] = {}
-        self.boss_hand: list[SkillCard] = []
-        self.boss_deck: list[SkillCard] = []
         self.enemies = self._make_enemies()
         self.phase_one_supports: list[Enemy] = []
 
@@ -176,13 +172,10 @@ class FinalBoss:
     def start_second_stage(self, next_round: int) -> list[Enemy]:
         self.phase_one_supports = self.enemies[1:].copy()
         self.stage = 2
-        self.first_round = next_round
         self.basileus_spawn_round = next_round
         self.enemies = self._make_enemies()
         self.revive_at.clear()
         self.timed.clear()
-        self.boss_hand.clear()
-        self.boss_deck.clear()
         return self.enemies
 
     def start_round(self, battle: Battle) -> None:
@@ -199,12 +192,6 @@ class FinalBoss:
                 if ally.unit_id == BASILEUS_ID:
                     self.basileus_spawn_round = battle.round
                 battle._note(f"{ally.name} · 부활")
-        while len(self.boss_hand) < HAND_LIMIT:
-            if not self.boss_deck:
-                self.boss_deck = self.boss.skills.copy()
-                battle.rng.shuffle(self.boss_deck)
-            self.boss_hand.append(self.boss_deck.pop())
-
     def enemy_defeated(self, enemy: Combatant, round_number: int) -> None:
         if enemy is not self.boss:
             self.revive_at[enemy.unit_id] = round_number + (6 if self.stage == 2 else 7)
@@ -229,13 +216,13 @@ class FinalBoss:
         entry = battle.order[battle.order_index]
         if (
             not entry.extra_action and entry.action_number == entry.actions_this_round
-            and (battle.round - self.first_round) % 5 == 0 and self.last_common_round != battle.round
+            and (battle.round - 1) % 5 == 0 and self.last_common_round != battle.round
         ):
             card = COMMON[self.common_index]
             self.common_index = (self.common_index + 1) % len(COMMON)
             self.last_common_round = battle.round
             return replace(card, source_enemy_id=enemy.sprite_id)
-        return self.boss_hand.pop(0)
+        return battle.rng.choice(enemy.skills)
 
     def active(self, key: str, round_number: int) -> bool:
         return self.timed.get(key, 0) >= round_number
