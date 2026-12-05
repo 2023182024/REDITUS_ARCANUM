@@ -38,9 +38,15 @@ def main() -> None:
     # Use SDL's best available texture scaling filter for downscaled images.
     p2d.SDL_SetHint(p2d.SDL_HINT_RENDER_SCALE_QUALITY, b"2")
     p2d.open_canvas(WIDTH, HEIGHT)
+    # Keep the existing UI and unit coordinates in one logical canvas. SDL
+    # scales that canvas uniformly and centers it when the window ratio changes;
+    # it also maps mouse events back to these coordinates for hit testing.
+    core = p2d.pico2d
+    if core.SDL_RenderSetLogicalSize(core.renderer, WIDTH, HEIGHT) != 0:
+        raise RuntimeError(f"Could not configure responsive canvas: {core.SDL_GetError().decode()}")
+    core.SDL_SetWindowResizable(core.window, core.SDL_TRUE)
     bgm = BgmDirector(project_root)
     try:
-        core = p2d.pico2d
         if getattr(core, "window", None) and getattr(core, "SDL_SetWindowTitle", None):
             core.SDL_SetWindowTitle(core.window, "REDITUS ARCANUM · BATTLE".encode("utf-8"))
         loading_screen = LoadingScreen(project_root)

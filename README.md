@@ -13,6 +13,8 @@ python -m pip install -r prototype/requirements.txt
 python prototype/main.py
 ```
 
+게임 창의 크기를 바꾸면 UI와 유닛이 같은 비율로 확대·축소됩니다. 화면비가 달라질 때는 게임 화면을 중앙에 맞추고 남는 부분에 여백을 둡니다.
+
 ## 기본 규칙
 
 - 전투 시작 시 캐릭터마다 자신의 덱에서 카드 3장을 뽑습니다. 손패는 최대 5장입니다.
