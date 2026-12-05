@@ -2203,7 +2203,7 @@ class BattleScreen:
         self.image(self.target_arrow, tip_x - 51, y, 120, 108)
 
     def _draw_action_cards(self, battle: Battle, now: float) -> None:
-        """Draw portrait skill cards and smoothly enlarge the card under the pointer."""
+        """Draw portrait skill cards and smoothly enlarge the focused card."""
         if battle.phase != "player" or not battle.active:
             return
         hero = battle.active
@@ -2638,6 +2638,7 @@ class BattleScreen:
         if self._rest_available(battle):
             action_indices.append(5)
         coordinates = {0: (0, 0), 1: (1, 0), 2: (0, 1), 3: (1, 1), 4: (0, 2), 5: (1, 2)}
+        previous_cursor = self.action_cursor
         if self.action_cursor not in action_indices:
             self.action_cursor = action_indices[0]
         col, row = coordinates[self.action_cursor]
@@ -2654,6 +2655,12 @@ class BattleScreen:
             candidates = [i for i in action_indices if (coordinates[i][1] - row) * direction > 0]
             if candidates:
                 self.action_cursor = min(candidates, key=lambda i: (abs(coordinates[i][1] - row), abs(coordinates[i][0] - col)))
+        if self.action_cursor != previous_cursor or self.hovered_card_index is None:
+            if self.action_cursor < min(len(hero.hand), 5):
+                self.hovered_card_index = self.action_cursor
+                self.sfx_events.append("card_hover")
+            else:
+                self.hovered_card_index = None
 
     def handle_key_up(self, battle: Battle, key: int) -> None:
         if key == p2d.SDLK_SPACE:
