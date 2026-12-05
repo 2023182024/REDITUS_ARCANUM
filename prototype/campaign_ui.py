@@ -1288,8 +1288,9 @@ class CampaignScreen(BattleScreen):
             increase = after[key] - before[key]
             self.text(1221, y, f"+{increase}" if increase > 0 else "—", 18,
                       accent if chosen else MUTED, centered=True)
-        self.text(476, 285, f"공통 성장: 기본 능력치 +10%p     선택 보너스: {stat_name} +{roll}",
-                  15, TEXT)
+        self.text(476, 285, "공통 성장: 기본 능력치 +10%p", 15, TEXT)
+        self.text(570, 171, f"룰렛 보너스 · {stat_name}", 18, GOLD, centered=True)
+        self.text(570, 113, f"+{roll}", 46, accent, centered=True, font_role="heading")
         self.text(126, 141, "확인 버튼을 누르거나 Space를 누르세요", 15, TEXT)
         if unlocks_trait:
             self.text(126, 109, "이어서 새로운 특성을 선택합니다", 14, accent)
