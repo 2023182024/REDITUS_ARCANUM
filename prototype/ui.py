@@ -14,6 +14,7 @@ from pathlib import Path
 import pico2d as p2d
 
 from battle import Battle, TurnEntry
+from display import present_canvas
 from card_text import card_scroll_offset, wrap_card_lines
 from cards import SkillCard
 from final_boss import (
@@ -563,7 +564,7 @@ class BattleScreen:
         if show_round_intro and battle.phase == "round_intro":
             self._draw_round_intro(battle, now)
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def _sync_card_sfx(self, battle: Battle) -> None:
         if self._sfx_battle is not battle:

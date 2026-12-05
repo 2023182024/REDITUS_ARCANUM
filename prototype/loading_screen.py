@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pico2d as p2d
 
+from display import present_canvas
 from ui import BattleScreen, HEIGHT, WIDTH
 
 
@@ -27,5 +28,5 @@ class LoadingScreen:
         if filled:
             p2d.draw_rectangle(345, 69, 345 + filled, 85, 205, 169, 96, filled=True)
         p2d.draw_rectangle(345, 69, 935, 85, 195, 153, 83, filled=False)
-        p2d.update_canvas()
+        present_canvas()
         p2d.SDL_PumpEvents()

@@ -17,6 +17,7 @@ from cards import (
     available_ultimate_cards, common_card, enemy_skills, normal_card_count,
     player_reward_card, starter_deck,
 )
+from display import load_margin_image
 from campaign_ui import (
     MAP_SCROLL_ENTER_SECONDS, MAP_SCROLL_EXIT_SECONDS, MAP_UNROLL_SECONDS,
     CampaignScreen, MapPan,
@@ -53,6 +54,7 @@ def main() -> None:
     if core.SDL_RenderSetLogicalSize(core.renderer, WIDTH, HEIGHT) != 0:
         raise RuntimeError(f"Could not configure responsive canvas: {core.SDL_GetError().decode()}")
     core.SDL_SetWindowResizable(core.window, core.SDL_TRUE)
+    load_margin_image(project_root)
     bgm = BgmDirector(project_root)
     try:
         if getattr(core, "window", None) and getattr(core, "SDL_SetWindowTitle", None):

@@ -21,6 +21,7 @@ from ui import (
 )
 
 import pico2d as p2d
+from display import present_canvas
 
 
 # Cell order in the three-column atlas, read from the top left.
@@ -160,7 +161,7 @@ class CampaignScreen(BattleScreen):
             self.text((left + right) / 2, (bottom + top) / 2, label,
                       font_size, GOLD if enabled else MUTED, centered=True)
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def draw_exit_confirmation(self, destination: str, cursor: int) -> None:
         self.panel(340, 330, 760, 300, (18, 24, 37), GOLD)
@@ -182,7 +183,7 @@ class CampaignScreen(BattleScreen):
             )
             self.text((left + right) / 2, (bottom + top) / 2, label,
                       19, GOLD if selected else TEXT, centered=True)
-        p2d.update_canvas()
+        present_canvas()
 
     def exit_confirmation_choice_at(self, x: int, y: int) -> int | None:
         if self._inside(x, y, self.exit_cancel_rect):
@@ -231,7 +232,7 @@ class CampaignScreen(BattleScreen):
         left, bottom, right, top = self.record_back_rect
         self.panel(left, bottom, right - left, top - bottom, (52, 48, 42), GOLD)
         self.text((left + right) / 2, (bottom + top) / 2, "시작 화면으로", 20, GOLD, centered=True)
-        p2d.update_canvas()
+        present_canvas()
 
     def draw_final_credits(self, turns: int, *, present: bool = True) -> None:
         self._clear_page()
@@ -245,7 +246,7 @@ class CampaignScreen(BattleScreen):
         self.panel(left, bottom, right - left, top - bottom, (52, 48, 42), GOLD)
         self.text(720, (bottom + top) / 2, "시작 화면으로 돌아가기", 22, GOLD, centered=True)
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def final_return_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.final_return_rect)
@@ -269,7 +270,7 @@ class CampaignScreen(BattleScreen):
             if self.deck_preview_character_id:
                 self._draw_deck_preview(self.deck_preview_character_id, None)
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def draw_map(
         self,
@@ -353,7 +354,7 @@ class CampaignScreen(BattleScreen):
         elif interactive:
             self._draw_keyword_tooltip()
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def _draw_boss_region(self, boss_y: int, map_offset_x: int = 0) -> None:
         left, bottom, right, top = self.map_viewport
@@ -662,7 +663,7 @@ class CampaignScreen(BattleScreen):
         if not reward_options:
             self.text(720, 475, "선택할 스킬이 없습니다.", 18, MUTED, centered=True)
             if present:
-                p2d.update_canvas()
+                present_canvas()
             return
 
         card_width = min(220, (1120 - 24 * (len(reward_options) - 1)) // len(reward_options))
@@ -697,7 +698,7 @@ class CampaignScreen(BattleScreen):
             self.image(self.card_frames[frame_id], center_x, center_y, card_width, card_height)
         self.text(720, 205, "카드에 커서를 올려 강조 표시 · 클릭하여 선택", 14, MUTED, centered=True)
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def reward_skip_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.reward_skip_rect)
@@ -816,7 +817,7 @@ class CampaignScreen(BattleScreen):
         self.text((left + right) / 2, (bottom + top) / 2, "상점으로" if shop_purchase else "보상 다시 고르기", 15, TEXT, centered=True)
         self.text(800, 158, "캐릭터에 커서를 올려 덱 확인 · 클릭하여 카드 추가", 14, MUTED, centered=True)
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def reward_character_back_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.reward_character_back_rect)
@@ -888,7 +889,7 @@ class CampaignScreen(BattleScreen):
         self.panel(*self.card_replace_cancel_rect[:2], self.card_replace_cancel_rect[2] - self.card_replace_cancel_rect[0], self.card_replace_cancel_rect[3] - self.card_replace_cancel_rect[1], PANEL_LIGHT, LINE)
         self.text((self.card_replace_cancel_rect[0] + self.card_replace_cancel_rect[2]) / 2, 135, "뒤로가기", 15, TEXT, centered=True)
         self.text(875, 112, "교체할 기존 카드를 클릭하세요", 13, MUTED, centered=True)
-        p2d.update_canvas()
+        present_canvas()
 
     def card_replace_at(self, x: int, y: int) -> int | None:
         for index, rect in enumerate(self.card_replace_rects):
@@ -957,7 +958,7 @@ class CampaignScreen(BattleScreen):
             for index, line in enumerate(textwrap.wrap(notice, width=38)):
                 self.text(1147, 62 - index * 20, line, 15, GOLD, centered=True)
         self._draw_keyword_tooltip()
-        p2d.update_canvas()
+        present_canvas()
 
     def _draw_coin_label(self, x, y, label, size, color) -> None:
         # Center the icon and text together using the rendered pixel widths.
@@ -1051,7 +1052,7 @@ class CampaignScreen(BattleScreen):
             self._draw_face_crop(self.portraits[hero.unit_id], ALLY_FACE_CROPS[hero.unit_id], x + 46, center_y, 60, 45)
             self.text(866, center_y, f"HP {revive_hp(hero)}/{hero.max_hp}", 17, MINT, centered=True)
         self._shop_button(self.revive_cancel_rect, "취소", True)
-        p2d.update_canvas()
+        present_canvas()
 
     def revive_target_at(self, party: list[PlayerCharacter], x: int, y: int) -> str | None:
         return next((hero.unit_id for hero, bounds in self._revive_choices(party) if self._inside(x, y, bounds)), None)
@@ -1108,7 +1109,7 @@ class CampaignScreen(BattleScreen):
             self.text(left + 145, bottom + 69, f"ATK {hero.attack}", 15, TEXT)
             self.text(left + 275, bottom + 69, f"SPD {hero.speed}", 15, TEXT)
             self.text(left + 145, bottom + 36, "선택하여 강화", 13, GOLD if hovered else MUTED)
-        p2d.update_canvas()
+        present_canvas()
 
     def _growth_image(self, name: str) -> p2d.Image:
         image = self.growth_art.get(name)
@@ -1237,7 +1238,7 @@ class CampaignScreen(BattleScreen):
         self.text(264, 186, "무료 보상" if reward else f"보유 코인 {coins}",
                   14, GOLD, centered=True)
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def draw_level_up_result(
         self,
@@ -1299,7 +1300,7 @@ class CampaignScreen(BattleScreen):
                   "특성 선택으로" if unlocks_trait else "확인", 19, GOLD,
                   centered=True, font_role="heading")
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def draw_trait_choice(self, hero: PlayerCharacter, traits: tuple[Trait, ...], cursor: int) -> None:
         self._clear_page()
@@ -1374,7 +1375,7 @@ class CampaignScreen(BattleScreen):
                    (83, 66, 41) if hovered else (63, 52, 39), GOLD)
         self.text((confirm[0] + confirm[2]) // 2, 140, "이 특성 선택", 20, GOLD,
                   centered=True, font_role="heading")
-        p2d.update_canvas()
+        present_canvas()
 
     def _trait_choice_image(self, name: str) -> p2d.Image:
         image = self.trait_choice_art.get(name)
@@ -1439,7 +1440,7 @@ class CampaignScreen(BattleScreen):
         self.text(720, 176, "보상 포기" if is_reward else "취소", 15, MUTED, centered=True)
         self.text(720, 110, f"보유 코인 {coins}", 14, GOLD, centered=True)
         self._draw_keyword_tooltip()
-        p2d.update_canvas()
+        present_canvas()
 
     def shop_offer_at(self, x: int, y: int) -> int | None:
         for index, rect in enumerate(self.shop_offer_rects):
@@ -1508,7 +1509,7 @@ class CampaignScreen(BattleScreen):
             self.text((left + right) / 2, (bottom + top) / 2,
                       f"{floor_number + 1}층으로 진입", 20, GOLD, centered=True)
             if present:
-                p2d.update_canvas()
+                present_canvas()
             return
         self._clear_page()
         self.circle(720, 565, 190, (47, 43, 38), filled=True)
@@ -1519,7 +1520,7 @@ class CampaignScreen(BattleScreen):
         self.panel(self.complete_rect[0], self.complete_rect[1], self.complete_rect[2] - self.complete_rect[0], self.complete_rect[3] - self.complete_rect[1], (52, 48, 42), GOLD)
         self.text(720, 278, "타이틀로" if is_final else f"{floor_number + 1}층으로 진입", 20, GOLD, centered=True)
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def title_start_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.start_rect)
@@ -1554,13 +1555,13 @@ class CampaignScreen(BattleScreen):
             self.text((left + right) / 2, (bottom + top) / 2,
                       label, 18, GOLD if enabled else MUTED, centered=True)
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def draw_tutorial_order_hint(self, *, present: bool = True) -> None:
         self.panel(480, 785, 480, 56, (24, 30, 45), GOLD)
         self.text(720, 813, "위 행동 순서 표를 클릭해 보세요", 17, GOLD, centered=True)
         if present:
-            p2d.update_canvas()
+            present_canvas()
 
     def records_back_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.record_back_rect)
