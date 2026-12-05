@@ -134,7 +134,6 @@ def main() -> None:
         last_coin_reward = 0
         reward_coins_paid = False
         running = True
-        debug_shift_keys: set[int] = set()
         exit_confirmation: str | None = None
         exit_confirmation_started_at = 0.0
         exit_confirmation_cursor = 0
@@ -190,44 +189,6 @@ def main() -> None:
             counted_battle = None
             completed_turns = 0
             final_clear_turns = 0
-
-        def handle_debug_shortcut(event) -> bool:
-            """Temporary shortcut to the third-floor recovery node with a full party."""
-            nonlocal selected_character_id, floor_map, mode, coins, map_scroll_y
-            nonlocal map_notice, map_notice_until
-            if event.type not in (p2d.SDL_KEYDOWN, p2d.SDL_KEYUP):
-                return False
-            if event.key in (p2d.SDLK_LSHIFT, p2d.SDLK_RSHIFT):
-                if event.type == p2d.SDL_KEYDOWN:
-                    debug_shift_keys.add(event.key)
-                else:
-                    debug_shift_keys.discard(event.key)
-                return False
-            if (
-                mode != "title" or event.type != p2d.SDL_KEYDOWN
-                or event.key not in (p2d.SDLK_RETURN, p2d.SDLK_KP_ENTER)
-                or not (debug_shift_keys or p2d.SDL_GetModState() & p2d.KMOD_SHIFT)
-            ):
-                return False
-
-            reset_campaign()
-            character_ids = list(CHARACTER_DATA)
-            selected_character_id = character_ids[0]
-            campaign_decks.update({hero_id: starter_deck(hero_id) for hero_id in character_ids})
-            campaign_roster.extend(create_party(character_ids, campaign_decks))
-            floor_map = FloorThree()
-            floor_map.nodes["twins"].unlocked = False
-            floor_map.nodes["right_battle"].unlocked = True
-            _, bottom, _, top = screen.map_viewport
-            map_scroll_y = min(
-                screen.max_map_scroll(floor_map),
-                max(0, floor_map.nodes["recovery"].y - (bottom + top) // 2),
-            )
-            coins += 900
-            map_notice = "디버그 모드 · 완전 회복 노드에서 시작"
-            map_notice_until = time.monotonic() + 4.0
-            mode = "map"
-            return True
 
         def back_from_reward_selection() -> None:
             nonlocal mode, reward_stage, reward_cursor, reward_character_cursor, card_replace_cursor
@@ -611,7 +572,6 @@ def main() -> None:
             if pause_change.started:
                 bgm.pause()
                 sfx.pause()
-                debug_shift_keys.clear()
             if pause_change.resumed_after:
                 resume_window_pause(pause_change.resumed_after)
             if pause_change.paused:
@@ -646,8 +606,6 @@ def main() -> None:
                         choice = screen.exit_confirmation_choice_at(x, y)
                         if choice is not None:
                             resolve_exit(choice == 1)
-                    continue
-                if handle_debug_shortcut(event):
                     continue
                 if event.type == p2d.SDL_QUIT:
                     running = False
