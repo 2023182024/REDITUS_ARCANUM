@@ -12,6 +12,7 @@ from campaign import FloorOne, FloorTwo, MapNode
 from campaign_economy import SKIP_CARD_REWARD_COINS, ShopOffer, revive_hp, shop_heal_amount
 from cards import MAX_DECK_SIZE, PLAYER_CARD_DAMAGE_SCALE, SkillCard, normal_card_count, starter_deck
 from noticeboard import Noticeboard
+from mobile import mobile_instruction
 from relics import MAX_RELICS, RELIC_BY_ID
 from traits import TRAITS_BY_CHARACTER, Trait
 from units import PlayerCharacter, character_info
@@ -421,7 +422,7 @@ class CampaignScreen(BattleScreen):
                 self.text(info_x, rect[1] + 76, f"ATK {attack} · SPD {speed}", 12, (216, 193, 166))
                 if hero and hero.bonus_traits:
                     self.text(info_x, rect[1] + 51, f"추가 특성 {len(hero.bonus_traits)}/3", 10, MINT)
-                self.text(info_x, rect[1] + 20, "클릭하여 덱 보기", 9, GOLD)
+                self.text(info_x, rect[1] + 20, "터치하여 덱 보기" if self.mobile_mode else "클릭하여 덱 보기", 9, GOLD)
             else:
                 self.rect(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], BRASS, filled=False)
                 self.text(rect[0] + 64, rect[1] + 81, "◇", 24, BRASS, centered=True)
@@ -701,7 +702,7 @@ class CampaignScreen(BattleScreen):
             card_label = "궁극 · 즉시 발동" if card.ultimate_owner_id else f"×{display_power:.2f} · {card.short_effect()}"
             self.text(center_x, card_y + 20 * content_scale, card_label, round(10 * content_scale), effect_color, centered=True)
             self.image(self.card_frames[frame_id], center_x, center_y, card_width, card_height)
-        self.text(720, 205, "카드에 커서를 올려 강조 표시 · 클릭하여 선택", 14, MUTED, centered=True)
+        self.text(720, 205, "카드를 터치하여 선택" if self.mobile_mode else "카드에 커서를 올려 강조 표시 · 클릭하여 선택", 14, MUTED, centered=True)
         if present:
             present_canvas()
 
@@ -815,12 +816,12 @@ class CampaignScreen(BattleScreen):
                     card_width / CARD_W,
                 )
         else:
-            self.text(1070, 450, "캐릭터에 커서를 올려 덱을 확인하세요", 15, MUTED, centered=True)
+            self.text(1070, 450, "캐릭터를 터치해 선택하세요" if self.mobile_mode else "캐릭터에 커서를 올려 덱을 확인하세요", 15, MUTED, centered=True)
 
         left, bottom, right, top = self.reward_character_back_rect
         self.panel(left, bottom, right - left, top - bottom, PANEL_LIGHT, LINE)
         self.text((left + right) / 2, (bottom + top) / 2, "상점으로" if shop_purchase else "보상 다시 고르기", 15, TEXT, centered=True)
-        self.text(800, 158, "캐릭터에 커서를 올려 덱 확인 · 클릭하여 카드 추가", 14, MUTED, centered=True)
+        self.text(800, 158, "캐릭터를 터치하여 카드 추가" if self.mobile_mode else "캐릭터에 커서를 올려 덱 확인 · 클릭하여 카드 추가", 14, MUTED, centered=True)
         if present:
             present_canvas()
 
@@ -893,7 +894,7 @@ class CampaignScreen(BattleScreen):
 
         self.panel(*self.card_replace_cancel_rect[:2], self.card_replace_cancel_rect[2] - self.card_replace_cancel_rect[0], self.card_replace_cancel_rect[3] - self.card_replace_cancel_rect[1], PANEL_LIGHT, LINE)
         self.text((self.card_replace_cancel_rect[0] + self.card_replace_cancel_rect[2]) / 2, 135, "뒤로가기", 15, TEXT, centered=True)
-        self.text(875, 112, "교체할 기존 카드를 클릭하세요", 13, MUTED, centered=True)
+        self.text(875, 112, "교체할 기존 카드를 터치하세요" if self.mobile_mode else "교체할 기존 카드를 클릭하세요", 13, MUTED, centered=True)
         present_canvas()
 
     def card_replace_at(self, x: int, y: int) -> int | None:
@@ -1238,7 +1239,7 @@ class CampaignScreen(BattleScreen):
         self.text((button[0] + button[2]) // 2, 303,
                   "멈추기" if spinning else "룰렛 시작", 22,
                   GOLD if selected_stat else MUTED, centered=True, font_role="heading")
-        self.text(126, 154, "카드를 클릭해 능력치 선택 · 룰렛 버튼으로 시작 · 클릭/Space로 멈춤", 15, TEXT)
+        self.text(126, 154, "카드를 터치해 능력치 선택 · 룰렛 버튼으로 시작 · 터치로 멈춤" if self.mobile_mode else "카드를 클릭해 능력치 선택 · 룰렛 버튼으로 시작 · 클릭/Space로 멈춤", 15, TEXT)
         self.text(126, 121, "같은 능력치를 연속 강화하면 룰렛 범위가 좁아집니다", 14, MUTED)
         self.text(264, 186, "무료 보상" if reward else f"보유 코인 {coins}",
                   14, GOLD, centered=True)
@@ -1296,7 +1297,7 @@ class CampaignScreen(BattleScreen):
         self.text(476, 285, "공통 성장: 기본 능력치 +10%p", 15, TEXT)
         self.text(570, 171, f"룰렛 보너스 · {stat_name}", 18, GOLD, centered=True)
         self.text(570, 113, f"+{roll}", 46, accent, centered=True, font_role="heading")
-        self.text(126, 141, "확인 버튼을 누르거나 Space를 누르세요", 15, TEXT)
+        self.text(126, 141, "확인 버튼을 터치하세요" if self.mobile_mode else "확인 버튼을 누르거나 Space를 누르세요", 15, TEXT)
         if unlocks_trait:
             self.text(126, 109, "이어서 새로운 특성을 선택합니다", 14, accent)
         rect = self.level_up_result_confirm_rect
@@ -1374,7 +1375,7 @@ class CampaignScreen(BattleScreen):
                       15, MUTED if chosen else border, centered=True)
 
         self.text(126, 155, "획득 완료된 특성은 다시 선택할 수 없습니다", 14, MUTED)
-        self.text(126, 122, "마우스 선택  ·  ← → / A D 이동  ·  Space 확정", 15, TEXT)
+        self.text(126, 122, "카드를 터치해 선택하고 확인 버튼을 누르세요" if self.mobile_mode else "마우스 선택  ·  ← → / A D 이동  ·  Space 확정", 15, TEXT)
         confirm = self.trait_choice_confirm_rect
         hovered = self._inside(*self.mouse_position, confirm)
         self.panel(confirm[0], confirm[1], confirm[2] - confirm[0], confirm[3] - confirm[1],
@@ -1546,6 +1547,8 @@ class CampaignScreen(BattleScreen):
     def draw_tutorial_dialog(
         self, sentence: str, page: int, total: int, *, present: bool = True,
     ) -> None:
+        if self.mobile_mode:
+            sentence = mobile_instruction(sentence)
         self.panel(255, 280, 930, 410, (24, 30, 45), GOLD)
         self.text(720, 635, "전투 튜토리얼", 26, GOLD, centered=True)
         for index, line in enumerate(textwrap.wrap(sentence, width=30)):

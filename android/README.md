@@ -1,0 +1,22 @@
+# Android 빌드 초안
+
+이 프로젝트의 Android 배포 파일은 `.exe`가 아닌 APK입니다. `buildozer.spec`는 저장소 루트의 `main.py`를 진입점으로 사용하며, `prototype/`의 게임 코드와 기존 `images/`, `fonts/`, `BGM/`, `soundeffects/`를 그대로 묶습니다. 모바일용 리소스 사본은 만들지 않습니다.
+
+## 조작
+
+- 카드는 터치해 선택하고, 적도 터치해 지정합니다. 지도는 손가락으로 드래그합니다.
+- 공격·방어 타이밍은 화면을 터치해 판정합니다. 홀드 공격은 화면을 누르고 있다가 손을 떼어 판정합니다.
+- Android 뒤로 가기는 기존 Esc 동작을 사용합니다.
+- 클리어 기록은 앱 내부 저장소의 `save/progress.json`에 기록됩니다.
+
+## 빌드와 검증
+
+Buildozer의 Android 빌드는 Linux 또는 Windows의 WSL2에서 실행합니다. [공식 설치 절차](https://buildozer.readthedocs.io/en/1.5.0/installation.html)에 따라 Buildozer와 Android SDK/NDK를 준비한 뒤, 저장소 루트에서 다음을 실행합니다.
+
+```sh
+buildozer android debug
+```
+
+생성된 APK는 `bin/`에 저장됩니다. 기기에 설치한 후 시작 화면, 카드 터치, 지도 드래그, 일반·홀드 판정, 뒤로 가기, 재실행 후 클리어 기록 보존을 확인해야 합니다. 이 Windows 환경에는 WSL 배포판과 Android 빌드 도구가 없어 APK 빌드 및 실기기 검증은 아직 수행하지 못했습니다.
+
+`pico2d==1.5.1`의 설치 메타데이터는 데스크톱 전용 `PySDL2-DLL`을 요구하므로, `android/recipes/pico2d`에서 이를 제외하고 설치합니다. 실행 진입점은 Pico2D의 불필요한 `sdl2dll` import를 Android에서만 비워 두며, SDL 라이브러리는 python-for-android SDL2 bootstrap에서 받습니다. Android에서 실제 SDL 로딩이 되는지는 APK 빌드와 기기 실행으로 확인해야 합니다.

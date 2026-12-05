@@ -24,6 +24,7 @@ from campaign_ui import (
     CampaignScreen, MapPan,
 )
 from loading_screen import LoadingScreen
+from mobile import is_android, touch_timing_action
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
 from progress import clear_turn_records, final_clear_unlocked, record_final_clear
@@ -46,6 +47,11 @@ WASD_DIRECTIONS = {
 
 def main() -> None:
     project_root = Path(__file__).resolve().parents[1]
+    mobile_mode = is_android()
+    if mobile_mode:
+        # SDL translates the primary finger into mouse events used by the
+        # existing card, button and map hit testing.
+        p2d.SDL_SetHint(p2d.SDL_HINT_TOUCH_MOUSE_EVENTS, b"1")
     # Use SDL's best available texture scaling filter for downscaled images.
     p2d.SDL_SetHint(p2d.SDL_HINT_RENDER_SCALE_QUALITY, b"2")
     p2d.open_canvas(WIDTH, HEIGHT)
@@ -68,6 +74,7 @@ def main() -> None:
             start_screen_image=loading_screen.background,
             loading_progress=loading_screen.draw,
         )
+        screen.mobile_mode = mobile_mode
         loading_screen.draw(0.96, "효과음 준비 중")
         sfx = SfxDirector(project_root)
         screen.title_cleared = final_clear_unlocked(project_root)
@@ -584,6 +591,8 @@ def main() -> None:
             for event in events:
                 if event.type in (p2d.SDL_KEYDOWN, p2d.SDL_KEYUP):
                     event.key = WASD_DIRECTIONS.get(event.key, event.key)
+                    if mobile_mode and event.key == p2d.SDLK_AC_BACK:
+                        event.key = p2d.SDLK_ESCAPE
                 if exit_confirmation is not None:
                     if event.type == p2d.SDL_QUIT:
                         running = False
@@ -748,6 +757,8 @@ def main() -> None:
                             reward_character_cursor = hover_index if hover_index is not None else -1
                 elif event.type == p2d.SDL_MOUSEBUTTONUP and event.button == p2d.SDL_BUTTON_LEFT:
                     if mode == "battle" and battle:
+                        if mobile_mode and touch_timing_action(battle.phase, pressed=False) == "release":
+                            screen.handle_key_up(battle, p2d.SDLK_SPACE)
                         screen.handle_mouse_release(battle, round(event.x / SCALE_X))
                     map_scroll_dragging = False
                     if mode == "map" and floor_map and map_pan:
@@ -766,6 +777,13 @@ def main() -> None:
                     map_scroll_dragging = False
                     x = round(event.x / SCALE_X)
                     y = round((HEIGHT - event.y) / SCALE_Y)
+                    if mobile_mode and mode == "battle" and battle and not (tutorial and tutorial.open):
+                        action = touch_timing_action(battle.phase, pressed=True)
+                        if action == "press":
+                            screen.handle_key(battle, p2d.SDLK_SPACE)
+                            continue
+                        if not (tutorial and tutorial.battle.order_highlight_pending):
+                            screen.handle_mouse_move(battle, x, y)
                     if mode == "title":
                         if screen.title_start_clicked(x, y):
                             offers = random.sample(list(CHARACTER_DATA), 2)

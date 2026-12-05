@@ -1,0 +1,21 @@
+[app]
+title = REDITUS ARCANUM
+package.name = reditusarcanum
+package.domain = org.osm04
+source.dir = .
+source.include_exts = py,png,jpg,jpeg,mp3,wav,ogg,ttf
+source.exclude_dirs = .git,.buildozer,.venv,runtime,papers,tools,save,prototype/tests,prototype/__pycache__
+version = 0.1.0
+requirements = python3,pysdl2==0.9.17,pico2d
+orientation = landscape
+fullscreen = 1
+p4a.bootstrap = sdl2
+p4a.local_recipes = android/recipes
+android.archs = arm64-v8a
+android.minapi = 24
+android.ndk_api = 24
+presplash.filename = images/start_screen.png
+
+[buildozer]
+log_level = 2
+warn_on_root = 1

@@ -293,6 +293,7 @@ class BattleScreen:
         loading_progress: Callable[[float, str], None] | None = None,
     ) -> None:
         self.asset_root = asset_root
+        self.mobile_mode = False
         self.battle_background = p2d.load_image(
             str(asset_root / "images" / "backgrounds" / "floor1_battle_background.png")
         )
@@ -2121,15 +2122,15 @@ class BattleScreen:
             target = battle.attack_target.name if battle.attack_target else "적"
             self.text(TIMING_CENTER_X, 612, f"{card.name if card else '공격'}  →  {target}", 22, GOLD, centered=True)
             if battle.phase == "hold_wait":
-                prompt = "SPACE를 누른 뒤, 타이밍에 맞춰 놓으세요"
+                prompt = "화면을 누른 뒤, 타이밍에 맞춰 놓으세요" if self.mobile_mode else "SPACE를 누른 뒤, 타이밍에 맞춰 놓으세요"
             elif battle.phase == "hold_timing":
-                prompt = "SPACE를 놓으면 판정됩니다"
+                prompt = "손을 떼면 판정됩니다" if self.mobile_mode else "SPACE를 놓으면 판정됩니다"
             elif battle.phase == "multi_hit_pause":
                 prompt = f"다음 타격 준비 · {battle.attack_hit_index + 1}/{card.hit_count}"
             elif card and card.hit_count > 1:
-                prompt = f"타격 {battle.attack_hit_index + 1}/{card.hit_count} · SPACE로 판정"
+                prompt = f"타격 {battle.attack_hit_index + 1}/{card.hit_count} · {'화면 터치' if self.mobile_mode else 'SPACE'}로 판정"
             else:
-                prompt = "정확한 순간에 SPACE"
+                prompt = "정확한 순간에 화면 터치" if self.mobile_mode else "정확한 순간에 SPACE"
             self.text(TIMING_CENTER_X, 580, prompt, 15, TEXT, centered=True)
         self._timing_gauge(battle, now)
         self.text(TIMING_CENTER_X, 478, "GOOD", 12, MINT, centered=True)

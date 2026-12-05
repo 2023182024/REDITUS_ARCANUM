@@ -1,11 +1,15 @@
 """Minimal persistent campaign unlocks."""
 
 import json
+import os
 from pathlib import Path
 
 
 def _progress_file(project_root: Path) -> Path:
-    return project_root / "save" / "progress.json"
+    # Android bundles project resources read-only; keep records in app storage.
+    private_dir = os.environ.get("ANDROID_PRIVATE")
+    root = Path(private_dir) if private_dir else project_root
+    return root / "save" / "progress.json"
 
 
 def _load_progress(project_root: Path) -> dict:
