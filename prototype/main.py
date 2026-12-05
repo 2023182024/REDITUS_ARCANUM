@@ -33,6 +33,14 @@ from units import CHARACTER_DATA, PlayerCharacter, create_party, fully_restore_p
 from ui import HEIGHT, ORDER_BOX, SCALE_X, SCALE_Y, WIDTH
 
 
+WASD_DIRECTIONS = {
+    p2d.SDLK_a: p2d.SDLK_LEFT,
+    p2d.SDLK_d: p2d.SDLK_RIGHT,
+    p2d.SDLK_w: p2d.SDLK_UP,
+    p2d.SDLK_s: p2d.SDLK_DOWN,
+}
+
+
 def main() -> None:
     project_root = Path(__file__).resolve().parents[1]
     # Use SDL's best available texture scaling filter for downscaled images.
@@ -562,6 +570,8 @@ def main() -> None:
         while running:
             frame_start = time.monotonic()
             for event in p2d.get_events():
+                if event.type in (p2d.SDL_KEYDOWN, p2d.SDL_KEYUP):
+                    event.key = WASD_DIRECTIONS.get(event.key, event.key)
                 if exit_confirmation is not None:
                     if event.type == p2d.SDL_QUIT:
                         running = False
@@ -570,7 +580,7 @@ def main() -> None:
                             resolve_exit(False)
                         elif event.key in (p2d.SDLK_LEFT, p2d.SDLK_RIGHT):
                             exit_confirmation_cursor = 0 if event.key == p2d.SDLK_LEFT else 1
-                        elif event.key in (p2d.SDLK_RETURN, p2d.SDLK_KP_ENTER, p2d.SDLK_SPACE):
+                        elif event.key == p2d.SDLK_SPACE:
                             resolve_exit(exit_confirmation_cursor == 1)
                     elif event.type == p2d.SDL_MOUSEMOTION:
                         x = round(event.x / SCALE_X)
@@ -647,7 +657,7 @@ def main() -> None:
                             request_exit("quit")
                         else:
                             running = False
-                    elif mode == "select" and event.key == p2d.SDLK_RETURN and selected_character_id:
+                    elif mode == "select" and event.key == p2d.SDLK_SPACE and selected_character_id:
                         if not screen.deck_preview_character_id:
                             departure_started_at = time.monotonic()
                             screen.sfx_events.append("paper_tear")
@@ -655,13 +665,13 @@ def main() -> None:
                         if tutorial and tutorial.open:
                             if event.key == p2d.SDLK_LEFT:
                                 tutorial.previous()
-                            elif event.key in (p2d.SDLK_RIGHT, p2d.SDLK_RETURN, p2d.SDLK_SPACE):
+                            elif event.key in (p2d.SDLK_RIGHT, p2d.SDLK_SPACE):
                                 tutorial.next()
                         elif not (tutorial and tutorial.battle.await_order_click):
                             screen.handle_key(battle, event.key)
                     elif mode == "level_up" and event.key == p2d.SDLK_SPACE:
                         stop_level_up()
-                    elif mode == "level_up_result" and event.key in (p2d.SDLK_RETURN, p2d.SDLK_SPACE):
+                    elif mode == "level_up_result" and event.key == p2d.SDLK_SPACE:
                         confirm_level_up_result()
                     elif mode == "trait_choice" and pending_trait_character_id:
                         hero = next((member for member in campaign_roster if member.unit_id == pending_trait_character_id), None)
@@ -669,7 +679,7 @@ def main() -> None:
                             count = len(available_traits(hero.unit_id, hero.bonus_traits))
                             if event.key in (p2d.SDLK_LEFT, p2d.SDLK_RIGHT) and count:
                                 trait_choice_cursor = (trait_choice_cursor + (1 if event.key == p2d.SDLK_RIGHT else -1)) % count
-                            elif event.key in (p2d.SDLK_RETURN, p2d.SDLK_SPACE):
+                            elif event.key == p2d.SDLK_SPACE:
                                 choose_trait(trait_choice_cursor)
                 elif event.type == p2d.SDL_KEYUP and mode == "battle" and battle and not (tutorial and tutorial.open):
                     screen.handle_key_up(battle, event.key)
