@@ -26,6 +26,12 @@ SOUNDS = {
 
 
 class SfxDirector:
+    def pause(self) -> None:
+        p2d.Mix_Pause(-1)
+
+    def resume(self) -> None:
+        p2d.Mix_Resume(-1)
+
     def __init__(self, project_root: Path, mixer=p2d) -> None:
         self.sounds = {}
         for key, (filename, volume) in SOUNDS.items():

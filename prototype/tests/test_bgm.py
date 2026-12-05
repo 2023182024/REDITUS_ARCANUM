@@ -15,6 +15,7 @@ class FakeMusic:
         self.filename = filename
         self.played = []
         self.stopped = False
+        self.paused = False
 
     def set_volume(self, value):
         self.volume = value
@@ -27,6 +28,12 @@ class FakeMusic:
 
     def stop(self):
         self.stopped = True
+
+    def pause(self):
+        self.paused = True
+
+    def resume(self):
+        self.paused = False
 
 
 class FakeMixer:
@@ -44,6 +51,17 @@ class FakeMixer:
 
 
 class BgmTest(unittest.TestCase):
+    def test_pause_preserves_loop_cutoff(self):
+        mixer = FakeMixer()
+        director = BgmDirector(Path("project"), mixer=mixer)
+        director.update("title", now=100.0)
+        director.pause()
+        self.assertTrue(mixer.loaded[-1].paused)
+        director.resume_after_pause(5.0)
+        self.assertFalse(mixer.loaded[-1].paused)
+        director.update("title", now=105.0 + TRACKS["title"].loop_end - 0.1)
+        self.assertEqual(len(mixer.loaded), 1)
+
     def test_scene_routes(self):
         self.assertEqual(scene_track("select"), "title")
         self.assertEqual(scene_track("records"), "title")

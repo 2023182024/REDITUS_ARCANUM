@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import random
+from ctypes import byref, c_int
 from pathlib import Path
 
 import pico2d as p2d
@@ -32,6 +33,7 @@ from tutorial import TutorialBattle, TutorialGuide
 from traits import TRAIT_LEVELS, available_traits
 from units import CHARACTER_DATA, PlayerCharacter, create_party, fully_restore_party
 from ui import HEIGHT, SCALE_X, SCALE_Y, WIDTH
+from window_pause import WindowPause
 
 
 WASD_DIRECTIONS = {
@@ -136,6 +138,31 @@ def main() -> None:
         exit_confirmation: str | None = None
         exit_confirmation_started_at = 0.0
         exit_confirmation_cursor = 0
+        window_pause = WindowPause()
+
+        def resume_window_pause(duration: float) -> None:
+            nonlocal departure_started_at, floor_transition_started_at
+            nonlocal return_to_map_at, defeat_return_at, map_notice_until
+            nonlocal next_roll_at, exit_confirmation_started_at
+            if battle:
+                battle.resume_after_pause(duration)
+            screen.resume_after_pause(duration)
+            if departure_started_at is not None:
+                departure_started_at += duration
+            if floor_transition_started_at is not None:
+                floor_transition_started_at += duration
+            if return_to_map_at is not None:
+                return_to_map_at += duration
+            if defeat_return_at is not None:
+                defeat_return_at += duration
+            if map_notice_until:
+                map_notice_until += duration
+            if next_roll_at:
+                next_roll_at += duration
+            if exit_confirmation_started_at:
+                exit_confirmation_started_at += duration
+            bgm.resume_after_pause(duration)
+            sfx.resume()
 
         def reset_campaign() -> None:
             nonlocal departure_started_at, selected_character_id, floor_map, battle, active_node_id
@@ -571,7 +598,30 @@ def main() -> None:
 
         while running:
             frame_start = time.monotonic()
-            for event in p2d.get_events():
+            events = p2d.get_events()
+            window_width, window_height = c_int(), c_int()
+            core.SDL_GetWindowSize(core.window, byref(window_width), byref(window_height))
+            window_flags = core.SDL_GetWindowFlags(core.window)
+            pause_change = window_pause.observe(
+                time.monotonic(),
+                focused=bool(window_flags & p2d.SDL_WINDOW_INPUT_FOCUS),
+                minimized=bool(window_flags & p2d.SDL_WINDOW_MINIMIZED),
+                size=(window_width.value, window_height.value),
+            )
+            if pause_change.started:
+                bgm.pause()
+                sfx.pause()
+                debug_shift_keys.clear()
+            if pause_change.resumed_after:
+                resume_window_pause(pause_change.resumed_after)
+            if pause_change.paused:
+                if any(event.type == p2d.SDL_QUIT for event in events):
+                    running = False
+                time.sleep(1 / 60)
+                continue
+            if pause_change.resumed_after:
+                events = [event for event in events if event.type == p2d.SDL_QUIT]
+            for event in events:
                 if event.type in (p2d.SDL_KEYDOWN, p2d.SDL_KEYUP):
                     event.key = WASD_DIRECTIONS.get(event.key, event.key)
                 if exit_confirmation is not None:

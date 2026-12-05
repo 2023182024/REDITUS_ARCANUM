@@ -59,6 +59,13 @@ VICTORY_PAGES = (
 
 
 class TutorialBattle(Battle):
+    def resume_after_pause(self, duration: float) -> None:
+        super().resume_after_pause(duration)
+        if self.tutorial_paused_at is not None:
+            self.tutorial_paused_at += duration
+        if self.order_highlight_until is not None:
+            self.order_highlight_until += duration
+
     def __init__(self) -> None:
         self.tutorial_paused_at: float | None = None
         self.order_highlight_pending = False

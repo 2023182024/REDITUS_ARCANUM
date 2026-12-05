@@ -267,6 +267,25 @@ class CardMotion:
 
 
 class BattleScreen:
+    def resume_after_pause(self, duration: float) -> None:
+        """Keep UI animations and scrolling at the frame shown before a window pause."""
+        if duration <= 0:
+            return
+        for name in (
+            "card_animation_started_at", "card_hand_collapse_last_at",
+            "card_hover_last_at", "turn_focus_last_at", "_sfx_reveal_started_at",
+        ):
+            started_at = getattr(self, name, 0.0)
+            if started_at:
+                setattr(self, name, started_at + duration)
+        for motion in (self.selected_card_motion, *self.returning_card_motions.values()):
+            if motion is not None:
+                motion.started_at += duration
+        self.card_description_scroll_since = {
+            key: started_at + duration
+            for key, started_at in self.card_description_scroll_since.items()
+        }
+
     def __init__(
         self,
         asset_root: Path,

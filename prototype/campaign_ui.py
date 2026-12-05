@@ -63,6 +63,11 @@ class MapPan:
 
 
 class CampaignScreen(BattleScreen):
+    def resume_after_pause(self, duration: float) -> None:
+        super().resume_after_pause(duration)
+        if self._unroll_started_at is not None:
+            self._unroll_started_at += duration
+
     def __init__(
         self,
         asset_root,

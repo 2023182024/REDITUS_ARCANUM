@@ -59,6 +59,18 @@ def scene_track(
 
 
 class BgmDirector:
+    def pause(self) -> None:
+        if self.music is not None:
+            self.music.pause()
+
+    def resume_after_pause(self, duration: float) -> None:
+        if duration <= 0:
+            return
+        if self.started_at:
+            self.started_at += duration
+        if self.music is not None:
+            self.music.resume()
+
     def __init__(self, project_root: Path, mixer=p2d, volume: int = 72) -> None:
         self.folder = project_root / "BGM"
         self.mixer = mixer
