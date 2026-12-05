@@ -25,7 +25,7 @@ LESSON_PAGES = {
     3: (
         "루미엘이 합류했어요! 이제 화면 위의 행동 순서에서 누가 먼저 움직이는지 살펴볼 차례예요.",
         "유닛의 속도와 주사위 값으로 순서가 정해지며, 지금은 아델린 → 감시자 → 루미엘 순서예요.",
-        "설명을 닫은 뒤 화면 맨 위 행동 순서 표를 클릭하면 다음 단계로 진행할 수 있어요.",
+        "설명을 닫으면 행동 순서 표가 잠시 금빛으로 강조돼요. 순서를 확인하면 전투가 자동으로 이어집니다.",
     ),
     4: (
         "이번에는 휴식을 해볼게요! 휴식 버튼을 누르면 해당 캐릭터의 행동이 끝나고 카드가 보충됩니다.",
@@ -61,7 +61,8 @@ VICTORY_PAGES = (
 class TutorialBattle(Battle):
     def __init__(self) -> None:
         self.tutorial_paused_at: float | None = None
-        self.await_order_click = False
+        self.order_highlight_pending = False
+        self.order_highlight_until: float | None = None
         self.tutorial_feedback: str | None = None
         self.first_attack_quality: str | None = None
         self.attack_lesson_passed = False
@@ -87,7 +88,8 @@ class TutorialBattle(Battle):
             adeline.discard.clear()
             adeline.draw_opening_hand()
             self.party.extend(create_party(["C"]))
-            self.await_order_click = True
+            self.order_highlight_pending = True
+            self.order_highlight_until = None
         elif self.round == 5:
             self.party.extend(create_party(["B", "D"]))
             self.party.sort(key=lambda hero: "ABCD".index(hero.unit_id))
@@ -161,10 +163,6 @@ class TutorialBattle(Battle):
             self.defense_lesson_passed = quality in ("GOOD", "PERFECT")
         super()._resolve_enemy_attack(quality)
 
-    def acknowledge_order(self, now: float | None = None) -> None:
-        self.await_order_click = False
-        self.round_intro_until = (time.monotonic() if now is None else now) + 0.35
-
     def set_tutorial_paused(self, paused: bool, now: float | None = None) -> None:
         current = time.monotonic() if now is None else now
         if paused and self.tutorial_paused_at is None:
@@ -180,7 +178,16 @@ class TutorialBattle(Battle):
 
     def update(self, now: float | None = None) -> None:
         current = time.monotonic() if now is None else now
-        if self.tutorial_paused_at is not None or self.await_order_click:
+        if self.tutorial_paused_at is not None:
+            return
+        if self.order_highlight_pending:
+            if self.order_highlight_until is None:
+                self.order_highlight_until = current + 1.6
+            if current < self.order_highlight_until:
+                return
+            self.order_highlight_pending = False
+            self.order_highlight_until = None
+            self.round_intro_until = current + 0.35
             return
         if self.phase == "result" and current >= self.result_until:
             if self.round in (1, 2) and self.incoming_skill is None and not self.attack_lesson_passed:

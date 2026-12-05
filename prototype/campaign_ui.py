@@ -17,7 +17,7 @@ from traits import TRAITS_BY_CHARACTER, Trait
 from units import PlayerCharacter, character_info
 from ui import (
     ALLY_FACE_CROPS, BattleScreen, BLUE, CARD_W, CORAL, DESIGN_HEIGHT, DESIGN_WIDTH, GOLD, HEIGHT,
-    INK, LINE, MINT, MUTED, PANEL, PANEL_LIGHT, SCALE_X, SCALE_Y, TEXT, WIDTH,
+    INK, LINE, MINT, MUTED, ORDER_BOX, PANEL, PANEL_LIGHT, SCALE_X, SCALE_Y, TEXT, WIDTH,
 )
 
 import pico2d as p2d
@@ -1557,9 +1557,12 @@ class CampaignScreen(BattleScreen):
         if present:
             present_canvas()
 
-    def draw_tutorial_order_hint(self, *, present: bool = True) -> None:
-        self.panel(480, 785, 480, 56, (24, 30, 45), GOLD)
-        self.text(720, 813, "위 행동 순서 표를 클릭해 보세요", 17, GOLD, centered=True)
+    def draw_tutorial_order_highlight(self, *, present: bool = True) -> None:
+        left, bottom, right, top = ORDER_BOX
+        for padding in (4, 5, 6):
+            self.rect(left - padding, bottom - padding,
+                      right - left + padding * 2, top - bottom + padding * 2,
+                      GOLD, filled=False)
         if present:
             present_canvas()
 

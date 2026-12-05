@@ -31,7 +31,7 @@ from sfx import SfxDirector
 from tutorial import TutorialBattle, TutorialGuide
 from traits import TRAIT_LEVELS, available_traits
 from units import CHARACTER_DATA, PlayerCharacter, create_party, fully_restore_party
-from ui import HEIGHT, ORDER_BOX, SCALE_X, SCALE_Y, WIDTH
+from ui import HEIGHT, SCALE_X, SCALE_Y, WIDTH
 
 
 WASD_DIRECTIONS = {
@@ -669,7 +669,7 @@ def main() -> None:
                                 tutorial.previous()
                             elif event.key in (p2d.SDLK_RIGHT, p2d.SDLK_SPACE):
                                 tutorial.next()
-                        elif not (tutorial and tutorial.battle.await_order_click):
+                        elif not (tutorial and tutorial.battle.order_highlight_pending):
                             screen.handle_key(battle, event.key)
                     elif mode == "level_up" and event.key == p2d.SDLK_SPACE:
                         stop_level_up()
@@ -703,7 +703,7 @@ def main() -> None:
                         )
                     elif mode == "map" and floor_map and map_pan:
                         map_scroll_y = map_pan.move(x, y, map_scroll_y, screen.max_map_scroll(floor_map))
-                    elif mode == "battle" and battle and not (tutorial and (tutorial.open or tutorial.battle.await_order_click)):
+                    elif mode == "battle" and battle and not (tutorial and (tutorial.open or tutorial.battle.order_highlight_pending)):
                         screen.handle_mouse_move(battle, x, y)
                     elif mode == "tutorial_reward":
                         hover_index = screen.reward_choice_at(x, y)
@@ -848,9 +848,8 @@ def main() -> None:
                                 tutorial.previous()
                             elif screen.tutorial_next_clicked(x, y):
                                 tutorial.next()
-                        elif tutorial and tutorial.battle.await_order_click:
-                            if screen._inside(x, y, ORDER_BOX):
-                                tutorial.battle.acknowledge_order()
+                        elif tutorial and tutorial.battle.order_highlight_pending:
+                            pass
                         elif battle.phase == "boss_final_clear" and screen.final_clear_confirm_clicked(x, y):
                             if counted_battle is not battle:
                                 completed_turns += battle.round
@@ -1270,20 +1269,20 @@ def main() -> None:
                 if tutorial and exit_confirmation is None:
                     tutorial.sync()
                 tutorial_popup = bool(tutorial and tutorial.open)
-                tutorial_order_hint = bool(tutorial and tutorial.battle.await_order_click and not tutorial_popup)
+                tutorial_order_highlight = bool(tutorial and tutorial.battle.order_highlight_pending and not tutorial_popup)
                 screen.draw(
                     battle, exit_confirmation_started_at if exit_confirmation else now,
                     floor_map.floor_number if floor_map else 1,
-                    present=not (tutorial_popup or tutorial_order_hint or exit_confirmation),
-                    show_round_intro=not tutorial_popup,
+                    present=not (tutorial_popup or tutorial_order_highlight or exit_confirmation),
+                    show_round_intro=not (tutorial_popup or tutorial_order_highlight),
                 )
                 if tutorial and tutorial.open:
                     screen.draw_tutorial_dialog(
                         tutorial.text, tutorial.page, len(tutorial.pages),
                         present=exit_confirmation is None,
                     )
-                elif tutorial_order_hint:
-                    screen.draw_tutorial_order_hint(present=exit_confirmation is None)
+                elif tutorial_order_highlight:
+                    screen.draw_tutorial_order_highlight(present=exit_confirmation is None)
                 if exit_confirmation is not None:
                     pass
                 elif tutorial and battle.phase == "victory" and tutorial.victory_explained and not tutorial.open:
