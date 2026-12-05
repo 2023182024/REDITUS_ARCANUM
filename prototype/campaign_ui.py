@@ -1542,8 +1542,8 @@ class CampaignScreen(BattleScreen):
     ) -> None:
         self.panel(255, 280, 930, 410, (24, 30, 45), GOLD)
         self.text(720, 635, "전투 튜토리얼", 26, GOLD, centered=True)
-        for index, line in enumerate(textwrap.wrap(sentence, width=43)):
-            self.text(720, 546 - index * 36, line, 19, TEXT, centered=True)
+        for index, line in enumerate(textwrap.wrap(sentence, width=30)):
+            self.text(720, 555 - index * 42, line, 24, TEXT, centered=True)
         self.text(720, 404, f"{page + 1} / {total}", 14, MUTED, centered=True)
         for rect, label, enabled in (
             (self.tutorial_prev_rect, "이전", page > 0),
