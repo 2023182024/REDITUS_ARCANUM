@@ -47,6 +47,11 @@ LESSON_PAGES = {
     ),
 }
 
+FIRST_PERFECT_PRAISE = (
+    "대단해요! 첫 공격부터 PERFECT라니, 타이밍 감각이 정말 좋네요! "
+    "이번에도 금빛 구간을 노려 볼까요?"
+)
+
 VICTORY_PAGES = (
     "잘 해냈어요! 마지막으로 쓰러뜨린 적의 스킬 중 하나를 고르는 보상을 체험해 볼게요.",
     "원하는 스킬 카드를 클릭한 다음, 그 카드를 사용할 아군을 선택해 덱에 넣어 주세요.",
@@ -58,6 +63,7 @@ class TutorialBattle(Battle):
         self.tutorial_paused_at: float | None = None
         self.await_order_click = False
         self.tutorial_feedback: str | None = None
+        self.first_attack_quality: str | None = None
         self.attack_lesson_passed = False
         self.defense_lesson_passed = False
         self.rest_lesson_passed = False
@@ -146,6 +152,8 @@ class TutorialBattle(Battle):
     def _resolve_player_attack(self, quality: str) -> None:
         if self.round in (1, 2):
             self.attack_lesson_passed = quality in ("GOOD", "PERFECT") if self.round == 1 else quality == "PERFECT"
+            if self.round == 1 and self.attack_lesson_passed:
+                self.first_attack_quality = quality
         super()._resolve_player_attack(quality)
 
     def _resolve_enemy_attack(self, quality: str) -> None:
@@ -242,4 +250,7 @@ class TutorialGuide:
             self.show(VICTORY_PAGES)
         elif self.battle.round != self.announced_round and self.battle.round in LESSON_PAGES:
             self.announced_round = self.battle.round
-            self.show(LESSON_PAGES[self.battle.round])
+            pages = LESSON_PAGES[self.battle.round]
+            if self.battle.round == 2 and self.battle.first_attack_quality == "PERFECT":
+                pages = (FIRST_PERFECT_PRAISE, *pages[1:])
+            self.show(pages)

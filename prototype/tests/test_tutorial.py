@@ -26,6 +26,8 @@ class TutorialTest(unittest.TestCase):
         battle._resolve_timing("PERFECT")
         battle.update(battle.result_until + 0.01)
         self.assertEqual((battle.round, battle.phase), (2, "round_intro"))
+        guide = TutorialGuide(battle)
+        self.assertIn("첫 공격부터 PERFECT", guide.text)
 
     def test_timing_lessons_repeat_until_required_results(self):
         battle = TutorialBattle()
@@ -56,6 +58,7 @@ class TutorialTest(unittest.TestCase):
         self.assertEqual(battle.round, 2)
         self.assertEqual(battle.phase, "round_intro")
         guide.sync()
+        self.assertNotIn("첫 공격부터 PERFECT", guide.text)
         self.close_pages(guide)
         battle.update(battle.round_intro_until + 0.01)
         strike("GOOD")
