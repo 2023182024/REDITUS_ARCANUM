@@ -28,8 +28,21 @@ jobs:
           # Use the stable tools and platform already installed on this runner.
           sudo mkdir -p "$ANDROID_HOME/tools/bin"
           sudo ln -sf "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$ANDROID_HOME/tools/bin/sdkmanager"
-          echo "APP_ANDROID_SDK_PATH=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "APP_ANDROID_SKIP_UPDATE=True" >> "$GITHUB_ENV"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          path = Path("buildozer.spec")
+          content = path.read_text()
+          setting = "android.accept_sdk_license = True"
+          assert setting in content
+          content = content.replace(
+              setting,
+              setting + f"\nandroid.sdk_path = {os.environ['ANDROID_HOME']}\nandroid.skip_update = True",
+          )
+          path.write_text(content)
+          PY
+          grep -E '^android\.(sdk_path|skip_update)' buildozer.spec
       - name: Build debug APK
         run: buildozer android debug
       - name: Upload APK
