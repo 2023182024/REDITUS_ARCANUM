@@ -43,6 +43,15 @@ class MobileTest(unittest.TestCase):
                 record_final_clear(Path("/bundled"), 27)
                 self.assertEqual(clear_turn_records(Path("/bundled")), [27])
 
+    def test_frozen_windows_progress_uses_user_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(sys, "frozen", True, create=True):
+                with patch.dict(os.environ, {"LOCALAPPDATA": directory}, clear=True):
+                    self.assertEqual(
+                        _progress_file(Path("/bundled")),
+                        Path(directory) / "REDITUS_ARCANUM" / "save" / "progress.json",
+                    )
+
     def test_tutorial_wording(self):
         self.assertEqual(mobile_instruction("스페이스바를 눌러 주세요."), "화면을 터치해 주세요.")
 

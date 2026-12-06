@@ -2,13 +2,20 @@
 
 import json
 import os
+import sys
 from pathlib import Path
 
 
 def _progress_file(project_root: Path) -> Path:
     # Android bundles project resources read-only; keep records in app storage.
     private_dir = os.environ.get("ANDROID_PRIVATE")
-    root = Path(private_dir) if private_dir else project_root
+    if private_dir:
+        root = Path(private_dir)
+    elif getattr(sys, "frozen", False):
+        local_data = os.environ.get("LOCALAPPDATA")
+        root = (Path(local_data) if local_data else Path.home()) / "REDITUS_ARCANUM"
+    else:
+        root = project_root
     return root / "save" / "progress.json"
 
 

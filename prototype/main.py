@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import random
+import sys
 from ctypes import byref, c_int
 from pathlib import Path
 
@@ -46,7 +47,7 @@ WASD_DIRECTIONS = {
 
 
 def main() -> None:
-    project_root = Path(__file__).resolve().parents[1]
+    project_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
     mobile_mode = is_android()
     if mobile_mode:
         # SDL translates the primary finger into mouse events used by the

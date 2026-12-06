@@ -4,7 +4,9 @@
 
 ## 실행
 
-64비트 Windows에서는 `run_game.bat`를 실행합니다. Python과 `pico2d`는 프로젝트의 `runtime` 폴더에 포함되어 있어 별도 설치가 필요하지 않습니다. 게임 폴더 전체를 함께 복사해야 합니다.
+64비트 Windows 배포본에서는 `REDITUS_ARCANUM.exe`를 실행합니다. 실행 파일과 함께 제공되는 `_internal` 폴더를 같은 위치에 두어야 하며, 대상 PC에 Python이나 Pico2D를 설치할 필요가 없습니다. 빌드 방법은 [windows/README.md](windows/README.md)를 참고하세요.
+
+개발용 `run_game.bat`는 별도로 준비한 `runtime/windows-x64` 폴더가 있을 때 사용할 수 있습니다.
 
 Android용 APK 빌드 준비와 터치 조작은 [android/README.md](android/README.md)를 참고하세요.
 
