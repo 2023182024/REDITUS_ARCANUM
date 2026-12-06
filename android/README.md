@@ -1,4 +1,4 @@
-# Android 빌드 초안
+# Android 빌드 및 배포
 
 이 프로젝트의 Android 배포 파일은 `.exe`가 아닌 APK입니다. `buildozer.spec`는 저장소 루트의 `main.py`를 진입점으로 사용하며, `prototype/`의 게임 코드와 기존 `images/`, `fonts/`, `BGM/`, `soundeffects/`를 그대로 묶습니다. 모바일용 리소스 사본은 만들지 않습니다.
 
@@ -19,7 +19,9 @@ buildozer android debug
 
 생성된 APK는 `bin/`에 저장됩니다. 기기에 설치한 후 시작 화면, 카드 터치, 지도 드래그, 일반·홀드 판정, 뒤로 가기, 재실행 후 클리어 기록 보존을 확인해야 합니다. 이 Windows 환경에는 WSL 배포판과 Android 빌드 도구가 없어 로컬 빌드 및 실기기 검증은 수행하지 못했습니다.
 
-관리자 권한이 없는 Windows에서도 빌드를 시작할 수 있도록 `.github/workflows/android-apk.yml`에 수동 실행 워크플로를 준비했습니다. GitHub Actions의 [빌드 실행 47601373940](https://github.com/2023182024/REDITUS_ARCANUM/actions/runs/47601373940)에서 arm64 APK가 생성되었습니다. APK 압축 무결성과 Python, SDL, 이미지, 폰트, 음악 포함 여부를 확인했습니다. `.github/workflows/android-smoke.yml`은 생성된 APK를 Android 에뮬레이터에서 시작하는 별도 검사 작업입니다.
+관리자 권한이 없는 Windows에서도 빌드를 시작할 수 있도록 `.github/workflows/android-apk.yml`에 수동 실행 워크플로를 준비했습니다. GitHub Actions의 [빌드 실행 47603342937](https://github.com/2023182024/REDITUS_ARCANUM/actions/runs/47603342937)에서 arm64 APK가 생성되었습니다. APK 압축 무결성과 Python, SDL, 이미지, 폰트, 음악 포함 여부를 확인했습니다. `.github/workflows/android-smoke.yml`은 별도 실행 검사 작업이며 이 배포본에 대해서는 실행 검증을 요구하지 않습니다.
+
+기존 APK를 한 번에 전달할 폴더와 ZIP으로 묶으려면 저장소 루트에서 `powershell -ExecutionPolicy Bypass -File android/package_distribution.ps1`을 실행합니다. 산출물은 `dist/REDITUS_ARCANUM_Android/`와 `dist/REDITUS_ARCANUM_Android.zip`입니다. 설치 안내는 [DISTRIBUTION_README.md](DISTRIBUTION_README.md)에 있습니다.
 
 GitHub Actions는 러너에 설치된 정식 Android SDK를 사용합니다. Buildozer가 미제공 시험 버전의 Build Tools를 자동 선택하는 문제를 피하기 위해 SDK 자동 업데이트를 건너뜁니다.
 
