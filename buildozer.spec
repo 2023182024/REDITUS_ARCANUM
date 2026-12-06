@@ -4,8 +4,8 @@ package.name = reditusarcanum
 package.domain = org.osm04
 source.dir = .
 source.include_exts = py,png,jpg,jpeg,mp3,wav,ogg,ttf
-source.exclude_dirs = .git,.buildozer,.venv,runtime,papers,tools,save,prototype/tests,prototype/__pycache__
-version = 0.1.0
+source.exclude_dirs = .git,.buildozer,.venv,.android-signing,.android-tools,dist,build,windows,runtime,papers,tools,save,prototype/tests,prototype/__pycache__
+version = 0.1.1
 requirements = python3,pysdl2==0.9.17,pico2d
 orientation = landscape
 fullscreen = 1
@@ -16,6 +16,7 @@ android.api = 36
 android.minapi = 24
 android.ndk_api = 24
 android.accept_sdk_license = True
+android.release_artifact = apk
 presplash.filename = images/start_screen.png
 
 [buildozer]

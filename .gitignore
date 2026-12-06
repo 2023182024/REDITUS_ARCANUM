@@ -40,6 +40,8 @@ wheels/
 *.spec
 !buildozer.spec
 .buildozer/
+.android-signing/
+.android-tools/
 
 # Installer logs
 pip-log.txt

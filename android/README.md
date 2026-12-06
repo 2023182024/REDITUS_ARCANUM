@@ -21,7 +21,9 @@ buildozer android debug
 
 관리자 권한이 없는 Windows에서도 빌드를 시작할 수 있도록 `.github/workflows/android-apk.yml`에 수동 실행 워크플로를 준비했습니다. GitHub Actions의 [빌드 실행 47603342937](https://github.com/2023182024/REDITUS_ARCANUM/actions/runs/47603342937)에서 arm64 APK가 생성되었습니다. APK 압축 무결성과 Python, SDL, 이미지, 폰트, 음악 포함 여부를 확인했습니다. `.github/workflows/android-smoke.yml`은 별도 실행 검사 작업이며 이 배포본에 대해서는 실행 검증을 요구하지 않습니다.
 
-기존 APK를 한 번에 전달할 폴더와 ZIP으로 묶으려면 저장소 루트에서 `powershell -ExecutionPolicy Bypass -File android/package_distribution.ps1`을 실행합니다. 산출물은 `dist/REDITUS_ARCANUM_Android/`와 `dist/REDITUS_ARCANUM_Android.zip`입니다. 설치 안내는 [DISTRIBUTION_README.md](DISTRIBUTION_README.md)에 있습니다.
+릴리즈 빌드는 `.github/workflows/android-release.yml`에서 서명 전 APK로 생성합니다. 다운로드한 APK는 로컬 `.android-signing/`의 키와 `.android-tools/`의 Google Build Tools를 사용해 `powershell -ExecutionPolicy Bypass -File android/sign_release.ps1`로 서명합니다. 개인 키와 암호는 GitHub로 전송하지 않습니다. 서명 키를 분실하면 같은 앱의 후속 릴리즈에 사용할 수 없으므로 안전하게 백업해야 합니다.
+
+서명된 APK를 한 번에 전달할 폴더와 ZIP으로 묶으려면 저장소 루트에서 `powershell -ExecutionPolicy Bypass -File android/package_distribution.ps1`을 실행합니다. 산출물은 `dist/REDITUS_ARCANUM_Android_Release/`와 `dist/REDITUS_ARCANUM_Android_Release.zip`입니다. 설치 안내는 [DISTRIBUTION_README.md](DISTRIBUTION_README.md)에 있습니다.
 
 GitHub Actions는 러너에 설치된 정식 Android SDK를 사용합니다. Buildozer가 미제공 시험 버전의 Build Tools를 자동 선택하는 문제를 피하기 위해 SDK 자동 업데이트를 건너뜁니다.
 

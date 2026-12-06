@@ -1,11 +1,11 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $distRoot = Join-Path $projectRoot 'dist'
-$apkName = 'reditusarcanum-0.1.0-arm64-v8a-debug.apk'
+$apkName = 'reditusarcanum-0.1.1-arm64-v8a-release.apk'
 $sourceApk = Join-Path $distRoot $apkName
-$packageRoot = Join-Path $distRoot 'REDITUS_ARCANUM_Android'
+$packageRoot = Join-Path $distRoot 'REDITUS_ARCANUM_Android_Release'
 $licenseRoot = Join-Path $packageRoot 'licenses'
-$archivePath = Join-Path $distRoot 'REDITUS_ARCANUM_Android.zip'
+$archivePath = Join-Path $distRoot 'REDITUS_ARCANUM_Android_Release.zip'
 
 if (-not (Test-Path -LiteralPath $sourceApk -PathType Leaf)) {
     throw "APK not found: $sourceApk"
