@@ -21,4 +21,6 @@ buildozer android debug
 
 관리자 권한이 없는 Windows에서도 빌드를 시작할 수 있도록 `.github/workflows/android-apk.yml`에 수동 실행 워크플로를 준비했습니다. 변경사항을 GitHub에 푸시한 다음 저장소의 Actions에서 `Android APK`를 실행하면 성공 시 APK가 작업 결과물로 올라옵니다. 이 경로 역시 실제 실행 전까지는 미검증입니다.
 
+GitHub Actions는 러너에 설치된 정식 Android SDK를 사용합니다. Buildozer가 미제공 시험 버전의 Build Tools를 자동 선택하는 문제를 피하기 위해 SDK 자동 업데이트를 건너뜁니다.
+
 `pico2d==1.5.1`의 설치 메타데이터는 데스크톱 전용 `PySDL2-DLL`을 요구하므로, `android/recipes/pico2d`에서 이를 제외하고 설치합니다. 실행 진입점은 Pico2D의 불필요한 `sdl2dll` import를 Android에서만 비워 두며, SDL 라이브러리는 python-for-android SDL2 bootstrap에서 받습니다. Android에서 실제 SDL 로딩이 되는지는 APK 빌드와 기기 실행으로 확인해야 합니다.

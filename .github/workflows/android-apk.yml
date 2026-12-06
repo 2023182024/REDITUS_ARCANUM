@@ -22,6 +22,14 @@ jobs:
           sudo apt-get install -y git zip unzip autoconf automake libtool libltdl-dev pkg-config cmake zlib1g-dev libffi-dev libssl-dev
           python -m pip install --upgrade pip
           python -m pip install buildozer cython virtualenv
+      - name: Use runner Android SDK
+        run: |
+          # Buildozer 1.5 can select an unavailable preview build-tools package.
+          # Use the stable tools and platform already installed on this runner.
+          sudo mkdir -p "$ANDROID_HOME/tools/bin"
+          sudo ln -sf "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$ANDROID_HOME/tools/bin/sdkmanager"
+          echo "APP_ANDROID_SDK_PATH=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "APP_ANDROID_SKIP_UPDATE=True" >> "$GITHUB_ENV"
       - name: Build debug APK
         run: buildozer android debug
       - name: Upload APK
