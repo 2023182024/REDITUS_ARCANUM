@@ -11,12 +11,13 @@ def main() -> None:
     game_root = Path(__file__).resolve().parent
     sys.path.insert(0, str(game_root / "prototype"))
 
-    from mobile import is_android
+    from mobile import configure_android_sdl, is_android
 
     if is_android():
         # Pico2D imports this desktop-only optional package unconditionally.
         # SDL shared libraries come from python-for-android's SDL2 bootstrap.
         sys.modules.setdefault("sdl2dll", ModuleType("sdl2dll"))
+        configure_android_sdl()
 
     from prototype.main import main as run_game
 

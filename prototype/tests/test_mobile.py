@@ -9,11 +9,24 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from mobile import is_android, mobile_instruction, touch_timing_action
+from mobile import configure_android_sdl, is_android, mobile_instruction, touch_timing_action
 from progress import _progress_file, clear_turn_records, record_final_clear
 
 
 class MobileTest(unittest.TestCase):
+    def test_android_sdl_uses_bootstrap_library_sonames(self):
+        with patch("mobile.CDLL") as load, patch("mobile.ctypes_util.find_library", return_value=None) as find:
+            with patch.dict(os.environ, {}, clear=True):
+                configure_android_sdl()
+                from ctypes import util as ctypes_util
+
+                self.assertEqual(ctypes_util.find_library("SDL2"), "libSDL2.so")
+                self.assertEqual(ctypes_util.find_library("SDL2_image"), "libSDL2_image.so")
+                self.assertIsNone(ctypes_util.find_library("unknown"))
+                self.assertEqual(os.environ["PYSDL2_DLL_PATH"], "system")
+            self.assertEqual(load.call_count, 4)
+            find.assert_called_once_with("unknown")
+
     def test_press_and_release_timing(self):
         self.assertEqual(touch_timing_action("attack_timing", pressed=True), "press")
         self.assertEqual(touch_timing_action("defense_timing", pressed=True), "press")

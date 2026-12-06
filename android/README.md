@@ -17,12 +17,12 @@ Buildozer의 Android 빌드는 Linux 또는 Windows의 WSL2에서 실행합니�
 buildozer android debug
 ```
 
-생성된 APK는 `bin/`에 저장됩니다. 기기에 설치한 후 시작 화면, 카드 터치, 지도 드래그, 일반·홀드 판정, 뒤로 가기, 재실행 후 클리어 기록 보존을 확인해야 합니다. 이 Windows 환경에는 WSL 배포판과 Android 빌드 도구가 없어 APK 빌드 및 실기기 검증은 아직 수행하지 못했습니다.
+생성된 APK는 `bin/`에 저장됩니다. 기기에 설치한 후 시작 화면, 카드 터치, 지도 드래그, 일반·홀드 판정, 뒤로 가기, 재실행 후 클리어 기록 보존을 확인해야 합니다. 이 Windows 환경에는 WSL 배포판과 Android 빌드 도구가 없어 로컬 빌드 및 실기기 검증은 수행하지 못했습니다.
 
-관리자 권한이 없는 Windows에서도 빌드를 시작할 수 있도록 `.github/workflows/android-apk.yml`에 수동 실행 워크플로를 준비했습니다. 변경사항을 GitHub에 푸시한 다음 저장소의 Actions에서 `Android APK`를 실행하면 성공 시 APK가 작업 결과물로 올라옵니다. 이 경로 역시 실제 실행 전까지는 미검증입니다.
+관리자 권한이 없는 Windows에서도 빌드를 시작할 수 있도록 `.github/workflows/android-apk.yml`에 수동 실행 워크플로를 준비했습니다. GitHub Actions의 [빌드 실행 47601373940](https://github.com/2023182024/REDITUS_ARCANUM/actions/runs/47601373940)에서 arm64 APK가 생성되었습니다. APK 압축 무결성과 Python, SDL, 이미지, 폰트, 음악 포함 여부를 확인했습니다. `.github/workflows/android-smoke.yml`은 생성된 APK를 Android 에뮬레이터에서 시작하는 별도 검사 작업입니다.
 
 GitHub Actions는 러너에 설치된 정식 Android SDK를 사용합니다. Buildozer가 미제공 시험 버전의 Build Tools를 자동 선택하는 문제를 피하기 위해 SDK 자동 업데이트를 건너뜁니다.
 
-`pico2d==1.5.1`의 설치 메타데이터는 데스크톱 전용 `PySDL2-DLL`을 요구하므로, `android/recipes/pico2d`에서 이를 제외하고 설치합니다. 실행 진입점은 Pico2D의 불필요한 `sdl2dll` import를 Android에서만 비워 두며, SDL 라이브러리는 python-for-android SDL2 bootstrap에서 받습니다. Android에서 실제 SDL 로딩이 되는지는 APK 빌드와 기기 실행으로 확인해야 합니다.
+`pico2d==1.5.1`의 설치 메타데이터는 데스크톱 전용 `PySDL2-DLL`을 요구하므로, `android/recipes/pico2d`에서 이를 제외하고 설치합니다. 실행 진입점은 Pico2D의 불필요한 `sdl2dll` import를 Android에서만 비워 두며, PySDL2가 python-for-android SDL2 bootstrap의 공유 라이브러리를 이름으로 찾도록 설정합니다. Android에서 실제 SDL 로딩이 되는지는 에뮬레이터 또는 기기 실행으로 확인해야 합니다.
 
 `android/recipes/pysdl2`는 PySDL2 0.9.17의 실제 PyPI 소스 아카이브 경로를 사용합니다. python-for-android 기본 레시피의 오래된 대문자 파일 경로는 해당 버전에서 404를 반환합니다.
