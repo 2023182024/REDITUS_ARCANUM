@@ -24,3 +24,5 @@ buildozer android debug
 GitHub Actions는 러너에 설치된 정식 Android SDK를 사용합니다. Buildozer가 미제공 시험 버전의 Build Tools를 자동 선택하는 문제를 피하기 위해 SDK 자동 업데이트를 건너뜁니다.
 
 `pico2d==1.5.1`의 설치 메타데이터는 데스크톱 전용 `PySDL2-DLL`을 요구하므로, `android/recipes/pico2d`에서 이를 제외하고 설치합니다. 실행 진입점은 Pico2D의 불필요한 `sdl2dll` import를 Android에서만 비워 두며, SDL 라이브러리는 python-for-android SDL2 bootstrap에서 받습니다. Android에서 실제 SDL 로딩이 되는지는 APK 빌드와 기기 실행으로 확인해야 합니다.
+
+`android/recipes/pysdl2`는 PySDL2 0.9.17의 실제 PyPI 소스 아카이브 경로를 사용합니다. python-for-android 기본 레시피의 오래된 대문자 파일 경로는 해당 버전에서 404를 반환합니다.
