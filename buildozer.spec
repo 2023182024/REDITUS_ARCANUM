@@ -14,6 +14,7 @@ p4a.local_recipes = android/recipes
 android.archs = arm64-v8a
 android.minapi = 24
 android.ndk_api = 24
+android.accept_sdk_license = True
 presplash.filename = images/start_screen.png
 
 [buildozer]

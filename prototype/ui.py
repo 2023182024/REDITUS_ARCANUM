@@ -267,6 +267,8 @@ class CardMotion:
 
 
 class BattleScreen:
+    mobile_mode = False
+
     def resume_after_pause(self, duration: float) -> None:
         """Keep UI animations and scrolling at the frame shown before a window pause."""
         if duration <= 0:
