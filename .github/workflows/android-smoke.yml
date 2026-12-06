@@ -1,0 +1,54 @@
+name: Android startup check
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: GitHub Actions run ID that uploaded the APK
+        required: true
+        type: string
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Download APK from build run
+        uses: actions/download-artifact@v4
+        with:
+          name: reditus-arcanum-android
+          run-id: ${{ inputs.apk_run_id }}
+          github-token: ${{ github.token }}
+          path: apk
+      - name: Launch Android emulator and game
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            mkdir -p smoke
+            adb install apk/*.apk
+            adb logcat -c
+            adb shell am start -n org.osm04.reditusarcanum/org.kivy.android.PythonActivity
+            sleep 90
+            adb logcat -d -v time > smoke/logcat.txt
+            adb shell screencap -p /sdcard/reditus-start.png
+            adb pull /sdcard/reditus-start.png smoke/screen.png
+            if ! adb shell pidof org.osm04.reditusarcanum; then
+              echo 'Game process did not stay alive.'
+              exit 1
+            fi
+            if grep -E 'Traceback \(most recent call last\)|FATAL EXCEPTION|Unable to load' smoke/logcat.txt; then
+              echo 'Android startup exception found.'
+              exit 1
+            fi
+      - name: Upload startup evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reditus-android-startup
+          path: smoke/
+          if-no-files-found: warn
