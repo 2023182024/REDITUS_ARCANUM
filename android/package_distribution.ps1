@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $distRoot = Join-Path $projectRoot 'dist'
-$apkName = 'reditusarcanum-0.1.3-arm64-v8a-release.apk'
+$apkName = 'reditusarcanum-0.1.4-arm64-v8a-release.apk'
 $sourceApk = Join-Path $distRoot $apkName
 $packageRoot = Join-Path $distRoot 'REDITUS_ARCANUM_Android_Release'
 $licenseRoot = Join-Path $packageRoot 'licenses'

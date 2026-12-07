@@ -1,5 +1,5 @@
 param(
-    [string]$UnsignedApk = 'dist/reditusarcanum-0.1.3-arm64-v8a-release-unsigned.apk'
+    [string]$UnsignedApk = 'dist/reditusarcanum-0.1.4-arm64-v8a-release-unsigned.apk'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,8 +11,8 @@ $passwordFile = Join-Path $signingRoot 'password.dpapi'
 $toolsRoot = Join-Path $projectRoot '.android-tools/build-tools-r36/android-16'
 $zipalign = Join-Path $toolsRoot 'zipalign.exe'
 $apksigner = Join-Path $toolsRoot 'apksigner.bat'
-$alignedApk = Join-Path $projectRoot 'dist/reditusarcanum-0.1.3-arm64-v8a-release-aligned.apk'
-$releaseApk = Join-Path $projectRoot 'dist/reditusarcanum-0.1.3-arm64-v8a-release.apk'
+$alignedApk = Join-Path $projectRoot 'dist/reditusarcanum-0.1.4-arm64-v8a-release-aligned.apk'
+$releaseApk = Join-Path $projectRoot 'dist/reditusarcanum-0.1.4-arm64-v8a-release.apk'
 
 foreach ($required in @($keyFile, $passwordFile, $zipalign, $apksigner)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
