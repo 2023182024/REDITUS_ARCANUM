@@ -42,6 +42,24 @@ jobs:
           PY
       - name: Build unsigned release APK
         run: buildozer android release
+      - name: Check Android ctypes helper in APK
+        run: |
+          python - <<'PY'
+          import gzip
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          apk = next(Path('bin').glob('*.apk'))
+          with zipfile.ZipFile(apk) as archive:
+              with archive.open('lib/arm64-v8a/libpybundle.so') as bundle:
+                  with gzip.GzipFile(fileobj=bundle) as payload:
+                      with tarfile.open(fileobj=payload, mode='r|') as files:
+                          assert any(
+                              member.name.endswith('/android/_ctypes_library_finder.pyc')
+                              for member in files
+                          ), 'Android ctypes library finder is missing from the APK'
+          PY
       - name: Upload unsigned release APK
         uses: actions/upload-artifact@v4
         with:
