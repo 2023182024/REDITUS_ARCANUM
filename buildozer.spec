@@ -5,8 +5,8 @@ package.domain = org.osm04
 source.dir = .
 source.include_exts = py,png,jpg,jpeg,mp3,wav,ogg,ttf
 source.exclude_dirs = .git,.buildozer,.venv,.android-signing,.android-tools,dist,build,windows,runtime,papers,tools,save,prototype/tests,prototype/__pycache__
-version = 0.1.1
-requirements = python3,pysdl2==0.9.17,pico2d
+version = 0.1.2
+requirements = python3,pysdl2==0.9.17,pico2d,android
 orientation = landscape
 fullscreen = 1
 p4a.bootstrap = sdl2

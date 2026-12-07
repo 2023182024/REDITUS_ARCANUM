@@ -40,11 +40,33 @@ jobs:
               setting,
               setting + f"\nandroid.sdk_path = {os.environ['ANDROID_HOME']}\nandroid.skip_update = True",
           )
+          # Install the diagnostic build alongside the existing game. An
+          # Android debug certificate changes between ephemeral CI runners.
+          content = content.replace('title = REDITUS ARCANUM', 'title = REDITUS ARCANUM TEST', 1)
+          content = content.replace('package.name = reditusarcanum', 'package.name = reditusarcanumtest', 1)
           path.write_text(content)
           PY
           grep -E '^android\.(sdk_path|skip_update)' buildozer.spec
       - name: Build debug APK
         run: buildozer android debug
+      - name: Check Android ctypes helper in APK
+        run: |
+          python - <<'PY'
+          import gzip
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          apk = next(Path('bin').glob('*.apk'))
+          with zipfile.ZipFile(apk) as archive:
+              with archive.open('lib/arm64-v8a/libpybundle.so') as bundle:
+                  with gzip.GzipFile(fileobj=bundle) as payload:
+                      with tarfile.open(fileobj=payload, mode='r|') as files:
+                          assert any(
+                              member.name.endswith('/android/_ctypes_library_finder.pyc')
+                              for member in files
+                          ), 'Android ctypes library finder is missing from the APK'
+          PY
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
