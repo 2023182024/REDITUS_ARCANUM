@@ -12,6 +12,9 @@ if (-not (Test-Path -LiteralPath $sourceApk -PathType Leaf)) {
 }
 
 New-Item -ItemType Directory -Path $licenseRoot -Force | Out-Null
+Get-ChildItem -LiteralPath $packageRoot -File -Filter 'reditusarcanum-*.apk' |
+    Where-Object { $_.Name -ne $apkName } |
+    ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
 Copy-Item -LiteralPath $sourceApk -Destination (Join-Path $packageRoot $apkName) -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'DISTRIBUTION_README.md') -Destination (Join-Path $packageRoot 'README.md') -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'BGM\README.md') -Destination (Join-Path $licenseRoot 'BGM_CREDITS.md') -Force
