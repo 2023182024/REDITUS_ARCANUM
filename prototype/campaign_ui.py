@@ -84,6 +84,7 @@ class CampaignScreen(BattleScreen):
         self.title_cleared = False
         self.final_return_rect = (503, 94, 937, 170)
         self.record_back_rect = (535, 78, 905, 146)
+        self.record_delete_rect = (315, 78, 515, 146)
         self.record_prev_rect = (347, 177, 507, 229)
         self.record_next_rect = (933, 177, 1093, 229)
         map_art = asset_root / "images" / "ui" / "stage_map"
@@ -172,13 +173,18 @@ class CampaignScreen(BattleScreen):
     def draw_exit_confirmation(self, destination: str, cursor: int) -> None:
         self.panel(340, 330, 760, 300, (18, 24, 37), GOLD)
         leaving_game = destination == "quit"
-        title = "게임을 종료하시겠습니까?" if leaving_game else "시작 화면으로 돌아가시겠습니까?"
+        deleting_records = destination == "delete_records"
+        title = ("기록을 모두 삭제하시겠습니까?" if deleting_records else
+                 "게임을 종료하시겠습니까?" if leaving_game else
+                 "시작 화면으로 돌아가시겠습니까?")
         self.text(720, 559, title, 26, GOLD, centered=True)
-        if not leaving_game:
+        if deleting_records:
+            self.text(720, 503, "삭제한 클리어 기록은 복구할 수 없습니다.", 17, TEXT, centered=True)
+        elif not leaving_game:
             self.text(720, 503, "현재 진행 상황은 저장되지 않습니다.", 17, TEXT, centered=True)
         for index, (rect, label) in enumerate((
-            (self.exit_cancel_rect, "계속하기"),
-            (self.exit_confirm_rect, "종료" if leaving_game else "처음으로"),
+            (self.exit_cancel_rect, "취소" if deleting_records else "계속하기"),
+            (self.exit_confirm_rect, "삭제" if deleting_records else "종료" if leaving_game else "처음으로"),
         )):
             left, bottom, right, top = rect
             selected = index == cursor
@@ -202,7 +208,7 @@ class CampaignScreen(BattleScreen):
     def record_page_count(records: list[int]) -> int:
         return max(1, (len(records) + 7) // 8)
 
-    def draw_records(self, records: list[int], page: int) -> None:
+    def draw_records(self, records: list[int], page: int, *, present: bool = True) -> None:
         self._clear_page()
         image = self.cleared_start_image if self.title_cleared else self.start_screen_image
         image.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
@@ -222,9 +228,7 @@ class CampaignScreen(BattleScreen):
                     label += "  ★"
                 self.text(720, 551 - row * 43, label, 17, GOLD if turns == best else TEXT, centered=True)
         else:
-            message = ("이전 클리어의 턴 수는 저장되지 않았습니다."
-                       if self.title_cleared else "아직 클리어 기록이 없습니다.")
-            self.text(720, 460, message, 18, TEXT, centered=True)
+            self.text(720, 460, "아직 클리어 기록이 없습니다.", 18, TEXT, centered=True)
         pages = self.record_page_count(records)
         self.text(720, 202, f"{page + 1} / {pages}", 15, TEXT, centered=True)
         if page > 0:
@@ -238,7 +242,13 @@ class CampaignScreen(BattleScreen):
         left, bottom, right, top = self.record_back_rect
         self.panel(left, bottom, right - left, top - bottom, (52, 48, 42), GOLD)
         self.text((left + right) / 2, (bottom + top) / 2, "시작 화면으로", 20, GOLD, centered=True)
-        present_canvas()
+        if records:
+            left, bottom, right, top = self.record_delete_rect
+            self.panel(left, bottom, right - left, top - bottom, (48, 37, 43), (205, 119, 116))
+            self.text((left + right) / 2, (bottom + top) / 2, "기록 삭제", 19,
+                      (244, 188, 178), centered=True)
+        if present:
+            present_canvas()
 
     def draw_final_credits(self, turns: int, *, present: bool = True) -> None:
         self._clear_page()
@@ -1577,6 +1587,9 @@ class CampaignScreen(BattleScreen):
 
     def records_back_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.record_back_rect)
+
+    def records_delete_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.record_delete_rect)
 
     def records_prev_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.record_prev_rect)

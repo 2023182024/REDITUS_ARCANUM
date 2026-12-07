@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from battle import Battle
 from final_boss import ENCOUNTER_ID, FINAL_DEATH_DURATION, FinalBoss
-from progress import clear_turn_records, final_clear_unlocked, record_final_clear
+from progress import clear_turn_records, delete_clear_turn_records, final_clear_unlocked, record_final_clear
 
 
 class FinalClearTest(unittest.TestCase):
@@ -79,6 +79,19 @@ class FinalClearTest(unittest.TestCase):
             record_final_clear(root, 63)
             self.assertEqual(clear_turn_records(root), [87, 63])
             self.assertTrue(final_clear_unlocked(root))
+
+    def test_deleting_records_keeps_clear_unlock_and_other_progress(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            record_final_clear(root, 42)
+            path = root / "save" / "progress.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["other_setting"] = "keep"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            delete_clear_turn_records(root)
+            self.assertEqual(clear_turn_records(root), [])
+            self.assertTrue(final_clear_unlocked(root))
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["other_setting"], "keep")
 
 
 if __name__ == "__main__":

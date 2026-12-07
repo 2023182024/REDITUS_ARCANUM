@@ -5,7 +5,7 @@ package.domain = org.osm04
 source.dir = .
 source.include_exts = py,png,jpg,jpeg,mp3,wav,ogg,ttf
 source.exclude_dirs = .git,.buildozer,.venv,.android-signing,.android-tools,dist,build,windows,runtime,papers,tools,save,prototype/tests,prototype/__pycache__
-version = 0.1.2
+version = 0.1.3
 requirements = python3,pysdl2==0.9.17,pico2d,android
 orientation = landscape
 fullscreen = 1
@@ -16,6 +16,7 @@ android.api = 36
 android.minapi = 24
 android.ndk_api = 24
 android.accept_sdk_license = True
+android.extra_manifest_application_arguments = android/back_button_manifest.xml
 android.release_artifact = apk
 presplash.filename = images/start_screen.png
 

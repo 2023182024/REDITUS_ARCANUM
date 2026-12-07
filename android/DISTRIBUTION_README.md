@@ -2,7 +2,7 @@
 
 ## 설치
 
-1. 이 폴더의 `reditusarcanum-0.1.2-arm64-v8a-release.apk`를 Android 기기로 복사합니다.
+1. 이 폴더의 `reditusarcanum-0.1.3-arm64-v8a-release.apk`를 Android 기기로 복사합니다.
 2. 기기에서 APK를 열어 설치합니다. 기기가 설치 허용을 요청하면 해당 파일을 여는 앱에 대해 허용합니다.
 3. 설치된 **REDITUS ARCANUM**을 실행합니다.
 

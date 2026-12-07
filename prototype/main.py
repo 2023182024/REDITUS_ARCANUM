@@ -28,7 +28,7 @@ from loading_screen import LoadingScreen
 from mobile import is_android, touch_timing_action
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
-from progress import clear_turn_records, final_clear_unlocked, record_final_clear
+from progress import clear_turn_records, delete_clear_turn_records, final_clear_unlocked, record_final_clear
 from shop import ShopSession
 from sfx import SfxDirector
 from tutorial import TutorialBattle, TutorialGuide
@@ -53,6 +53,8 @@ def main() -> None:
         # SDL translates the primary finger into mouse events used by the
         # existing card, button and map hit testing.
         p2d.SDL_SetHint(p2d.SDL_HINT_TOUCH_MOUSE_EVENTS, b"1")
+        # Deliver Android Back to SDL instead of closing the Activity.
+        p2d.SDL_SetHint(b"SDL_ANDROID_TRAP_BACK_BUTTON", b"1")
     # Use SDL's best available texture scaling filter for downscaled images.
     p2d.SDL_SetHint(p2d.SDL_HINT_RENDER_SCALE_QUALITY, b"2")
     p2d.open_canvas(WIDTH, HEIGHT)
@@ -545,12 +547,20 @@ def main() -> None:
         def resolve_exit(confirmed: bool) -> None:
             nonlocal exit_confirmation, mode, tutorial, running
             nonlocal return_to_map_at, defeat_return_at
+            nonlocal clear_history, record_page
             destination = exit_confirmation
             if destination is None:
                 return
             if confirmed:
                 if destination == "quit":
                     running = False
+                elif destination == "delete_records":
+                    try:
+                        delete_clear_turn_records(project_root)
+                        clear_history = []
+                        record_page = 0
+                    except OSError as exc:
+                        print(f"클리어 기록을 삭제할 수 없습니다: {exc}")
                 else:
                     reset_campaign()
                     tutorial = None
@@ -661,7 +671,8 @@ def main() -> None:
                         elif mode == "trait_choice":
                             pass
                         elif mode == "final_credits":
-                            request_exit("title")
+                            reset_campaign()
+                            mode = "title"
                         elif mode == "records":
                             mode = "title"
                         elif mode == "reward_upgrade_target":
@@ -806,6 +817,8 @@ def main() -> None:
                     elif mode == "records":
                         if screen.records_back_clicked(x, y):
                             mode = "title"
+                        elif clear_history and screen.records_delete_clicked(x, y):
+                            request_exit("delete_records")
                         elif record_page > 0 and screen.records_prev_clicked(x, y):
                             record_page -= 1
                         elif (record_page + 1 < screen.record_page_count(clear_history)
@@ -868,7 +881,8 @@ def main() -> None:
                         else:
                             request_exit("title")
                     elif mode == "final_credits" and screen.final_return_clicked(x, y):
-                        request_exit("title")
+                        reset_campaign()
+                        mode = "title"
                     elif mode == "battle" and battle:
                         if tutorial and tutorial.open:
                             if tutorial.page > 0 and screen.tutorial_previous_clicked(x, y):
@@ -1110,7 +1124,7 @@ def main() -> None:
             if mode == "title":
                 screen.draw_title(present=exit_confirmation is None)
             elif mode == "records":
-                screen.draw_records(clear_history, record_page)
+                screen.draw_records(clear_history, record_page, present=exit_confirmation is None)
             elif mode == "tutorial_reward" and tutorial:
                 enemy = tutorial.battle.enemies[0]
                 screen.draw_reward_choice(

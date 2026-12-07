@@ -45,6 +45,16 @@ def record_final_clear(project_root: Path, turns: int | None = None) -> None:
     data["final_clear"] = True
     if turns is not None:
         data["clear_turns"] = [*clear_turn_records(project_root), turns]
+    _save_progress(project_root, data)
+
+
+def delete_clear_turn_records(project_root: Path) -> None:
+    data = _load_progress(project_root)
+    data.pop("clear_turns", None)
+    _save_progress(project_root, data)
+
+
+def _save_progress(project_root: Path, data: dict) -> None:
     path = _progress_file(project_root)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
