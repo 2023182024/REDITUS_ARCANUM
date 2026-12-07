@@ -17,7 +17,7 @@ Buildozer의 Android 빌드는 Linux 또는 Windows의 WSL2에서 실행합니�
 buildozer android debug
 ```
 
-생성된 APK는 `bin/`에 저장됩니다. 기기에 설치한 후 시작 화면, 카드 터치, 지도 드래그, 일반·홀드 판정, 뒤로 가기, 재실행 후 클리어 기록 보존을 확인해야 합니다. 로컬 Windows에서는 Buildozer를 실행하지 않고 GitHub Actions에서 빌드합니다. 2026-12-07 Android 16 테스트 패드(SM_X620)에서 별도 패키지의 0.1.2 디버그 APK가 튜토리얼 전투 화면까지 실행되는 것을 확인했습니다. 모든 전투·지도 기능과 장기 실행 안정성은 아직 검증하지 않았습니다.
+생성된 APK는 `bin/`에 저장됩니다. 기기에 설치한 후 시작 화면, 카드 터치, 지도 드래그, 일반·홀드 판정, 뒤로 가기, 재실행 후 클리어 기록 보존을 확인해야 합니다. 로컬 Windows에서는 Buildozer를 실행하지 않고 GitHub Actions에서 빌드합니다. 2026-12-07 Android 16 테스트 패드(SM_X620)에서 별도 패키지의 0.1.4 디버그 APK가 시작 화면과 전투 화면을 실행하고, 전투 중 시스템 뒤로 가기에서 시작 화면 복귀 확인 창을 띄우는 것을 확인했습니다. 모든 전투·지도 기능과 장기 실행 안정성은 아직 검증하지 않았습니다.
 
 관리자 권한이 없는 Windows에서도 빌드를 시작할 수 있도록 `.github/workflows/android-apk.yml`에 수동 실행 워크플로를 준비했습니다. GitHub Actions의 [빌드 실행 47603342937](https://github.com/2023182024/REDITUS_ARCANUM/actions/runs/47603342937)에서 arm64 APK가 생성되었습니다. APK 압축 무결성과 Python, SDL, 이미지, 폰트, 음악 포함 여부를 확인했습니다. `.github/workflows/android-smoke.yml`은 별도 실행 검사 작업이며 이 배포본에 대해서는 실행 검증을 요구하지 않습니다.
 
