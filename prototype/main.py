@@ -25,7 +25,7 @@ from campaign_ui import (
     CampaignScreen, MapPan,
 )
 from loading_screen import LoadingScreen
-from mobile import is_android, touch_timing_action
+from mobile import is_android, is_mobile, touch_timing_action
 from relics import MAX_RELICS, RELICS
 from noticeboard import DEPARTURE_SECONDS
 from progress import clear_turn_records, delete_clear_turn_records, final_clear_unlocked, record_final_clear
@@ -48,13 +48,14 @@ WASD_DIRECTIONS = {
 
 def main() -> None:
     project_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
-    mobile_mode = is_android()
+    mobile_mode = is_mobile()
     if mobile_mode:
         # SDL translates the primary finger into mouse events used by the
         # existing card, button and map hit testing.
         p2d.SDL_SetHint(p2d.SDL_HINT_TOUCH_MOUSE_EVENTS, b"1")
-        # Deliver Android Back to SDL instead of closing the Activity.
-        p2d.SDL_SetHint(b"SDL_ANDROID_TRAP_BACK_BUTTON", b"1")
+        if is_android():
+            # Deliver Android Back to SDL instead of closing the Activity.
+            p2d.SDL_SetHint(b"SDL_ANDROID_TRAP_BACK_BUTTON", b"1")
     # Use SDL's best available texture scaling filter for downscaled images.
     p2d.SDL_SetHint(p2d.SDL_HINT_RENDER_SCALE_QUALITY, b"2")
     p2d.open_canvas(WIDTH, HEIGHT)

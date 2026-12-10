@@ -1,4 +1,4 @@
-"""Small Android adaptations shared by the existing game screens."""
+"""Small mobile adaptations shared by the existing game screens."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import os
 import sys
 from ctypes import CDLL
 from ctypes import util as ctypes_util
+from pathlib import Path
 
 
 _SDL_LIBRARIES = frozenset(("SDL2", "SDL2_image", "SDL2_mixer", "SDL2_ttf"))
@@ -13,6 +14,41 @@ _SDL_LIBRARIES = frozenset(("SDL2", "SDL2_image", "SDL2_mixer", "SDL2_ttf"))
 
 def is_android() -> bool:
     return sys.platform == "android" or bool(os.environ.get("ANDROID_PRIVATE"))
+
+
+def is_ios() -> bool:
+    return sys.platform == "ios"
+
+
+def is_mobile() -> bool:
+    return is_android() or is_ios()
+
+
+def configure_ios_sdl(app_bundle: Path) -> None:
+    """Find the signed SDL frameworks bundled inside an iOS app."""
+    frameworks = next(
+        (parent / "Frameworks" for parent in (app_bundle, *app_bundle.parents)
+         if (parent / "Frameworks").is_dir()),
+        app_bundle / "Frameworks",
+    )
+    library_paths = {
+        name: frameworks / f"{name}.framework" / name
+        for name in _SDL_LIBRARIES
+    }
+    missing = [name for name, path in library_paths.items() if not path.is_file()]
+    if missing:
+        raise RuntimeError(f"iOS 앱에 SDL 프레임워크가 없습니다: {', '.join(sorted(missing))}")
+
+    original_find_library = ctypes_util.find_library
+
+    def ios_find_library(name: str) -> str | None:
+        path = library_paths.get(name)
+        return str(path) if path is not None else original_find_library(name)
+
+    for path in library_paths.values():
+        CDLL(str(path))
+    ctypes_util.find_library = ios_find_library
+    os.environ["PYSDL2_DLL_PATH"] = "system"
 
 
 def configure_android_sdl() -> None:

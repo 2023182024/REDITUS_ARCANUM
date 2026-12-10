@@ -11,6 +11,8 @@ def _progress_file(project_root: Path) -> Path:
     private_dir = os.environ.get("ANDROID_PRIVATE")
     if private_dir:
         root = Path(private_dir)
+    elif sys.platform == "ios":
+        root = Path.home() / "Documents"
     elif getattr(sys, "frozen", False):
         local_data = os.environ.get("LOCALAPPDATA")
         root = (Path(local_data) if local_data else Path.home()) / "REDITUS_ARCANUM"
