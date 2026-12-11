@@ -576,17 +576,41 @@ class CampaignScreen(BattleScreen):
         fraction = (node.x - MAP_LAYOUT_LEFT) / (MAP_LAYOUT_RIGHT - MAP_LAYOUT_LEFT)
         return round(left + fraction * (right - left))
 
+    def _draw_map_dialog_frame(self, left: int, bottom: int, right: int, top: int) -> None:
+        """Resize the existing ornamental frame while preserving its corners."""
+        frame = self.timing_ui_sprites["panel"]
+        source_x = (0, 54, frame.w - 54, frame.w)
+        source_y = (0, 46, frame.h - 46, frame.h)
+        target_x = (left, left + 48, right - 48, right)
+        target_y = (bottom, bottom + 42, top - 42, top)
+        for column in range(3):
+            for row in range(3):
+                x0, x1 = target_x[column:column + 2]
+                y0, y1 = target_y[row:row + 2]
+                frame.clip_draw(
+                    source_x[column], source_y[row],
+                    source_x[column + 1] - source_x[column],
+                    source_y[row + 1] - source_y[row],
+                    round((x0 + x1) / 2 * SCALE_X),
+                    round((y0 + y1) / 2 * SCALE_Y),
+                    round((x1 - x0) * SCALE_X),
+                    round((y1 - y0) * SCALE_Y),
+                )
+
     def draw_map_node_preview(self, node: MapNode, enemies: list[Enemy]) -> None:
         """Show the selected combat stage without entering its prepared battle."""
-        self.panel(300, 145, 840, 655, (22, 29, 43), GOLD)
+        self._draw_map_dialog_frame(300, 145, 1140, 800)
         kind = "최종 보스" if node.node_id == "boss3" else MAP_SEALS[node.kind][1]
-        self.text(337, 750, f"{kind} · {node.title}", 27, GOLD, font_role="heading")
+        self.image_stretched(self.map_nameplate, 343, 713, 690, 82)
+        self.text(688, 752, f"{kind} · {node.title}", 27, SEPIA, centered=True, font_role="heading")
         close = self.map_preview_close_rect
-        self.panel(close[0], close[1], close[2] - close[0], close[3] - close[1], (47, 39, 42), GOLD)
+        close_x, close_y = (close[0] + close[2]) / 2, (close[1] + close[3]) / 2
+        self.circle(close_x, close_y, 27, LEATHER, filled=True)
+        self.circle(close_x, close_y, 27, GOLD if self._inside(*self.mouse_position, close) else BRASS)
         self.text((close[0] + close[2]) / 2, (close[1] + close[3]) / 2, "X", 24, GOLD, centered=True)
-        self.line(332, 713, 1108, 713, LINE)
+        self.line(352, 704, 1088, 704, BRASS)
 
-        self.text(337, 683, f"등장 적 · {len(enemies)}명", 18, TEXT)
+        self.text(365, 675, f"등장 적 · {len(enemies)}명", 18, GOLD)
         columns = min(3, len(enemies)) if len(enemies) != 4 else 2
         rows = (len(enemies) + columns - 1) // columns
         cell_width = 740 // columns
@@ -595,23 +619,28 @@ class CampaignScreen(BattleScreen):
             row, column = divmod(index, columns)
             x = 350 + column * cell_width
             y = 276 + (rows - row - 1) * cell_height
-            self.panel(x, y, cell_width - 12, cell_height - 10, (29, 38, 53), LINE)
+            self.panel(x, y, cell_width - 12, cell_height - 10, (21, 32, 42), BRASS)
             sprite = self.enemy_sprites.get(enemy.sprite_id)
             if sprite:
-                max_width, max_height = cell_width - 38, cell_height - 82
+                max_width, max_height = cell_width - 38, cell_height - 120
                 image = sprite.image
                 scale = min(max_width / image.w, max_height / image.h)
                 self.image(image, x + (cell_width - 12) / 2,
-                           y + 68 + max_height / 2, round(image.w * scale), round(image.h * scale))
-            name = enemy.name if len(enemy.name) <= 18 else enemy.name[:17] + "…"
+                           y + 104 + max_height / 2, round(image.w * scale), round(image.h * scale))
+            name_limit = 12 if columns == 3 else 18
+            name = enemy.name if len(enemy.name) <= name_limit else enemy.name[:name_limit - 1] + "…"
             center_x = x + (cell_width - 12) / 2
-            self.text(center_x, y + 47, name, 15, enemy.accent, centered=True)
-            self.text(center_x, y + 27, f"HP {enemy.max_hp}", 12, MUTED, centered=True)
-            self.text(center_x, y + 10, f"ATK {enemy.attack} · SPD {enemy.speed}", 12, MUTED, centered=True)
+            plate_width = min(cell_width - 26, 330)
+            self.image_stretched(self.map_nameplate, center_x - plate_width / 2, y + 2, plate_width, 90)
+            self.text(center_x, y + 70, name, 16, SEPIA, centered=True)
+            self.text(center_x, y + 49, f"HP {enemy.max_hp}", 14, SEPIA, centered=True)
+            self.text(center_x, y + 29, f"ATK {enemy.attack} · SPD {enemy.speed}", 14, SEPIA, centered=True)
 
         enter = self.map_preview_enter_rect
-        self.panel(enter[0], enter[1], enter[2] - enter[0], enter[3] - enter[1], (57, 50, 40), GOLD)
-        self.text((enter[0] + enter[2]) / 2, (enter[1] + enter[3]) / 2, "진입", 22, GOLD, centered=True)
+        hovered = self._inside(*self.mouse_position, enter)
+        self.image_stretched(self.map_nameplate, enter[0], enter[1], enter[2] - enter[0], enter[3] - enter[1])
+        self.text((enter[0] + enter[2]) / 2, (enter[1] + enter[3]) / 2,
+                  "진입", 23 if hovered else 21, SEPIA, centered=True, font_role="heading")
         self.text(720, 161, "Space: 진입  ·  Esc: 닫기", 12, MUTED, centered=True)
 
     def map_preview_enter_clicked(self, x: int, y: int) -> bool:
@@ -1578,14 +1607,18 @@ class CampaignScreen(BattleScreen):
                 scroll_y=self.max_map_scroll(floor_map),
                 unroll_inset=0, interactive=False, present=False,
             )
-            self.panel(670, 345, 580, 290, (18, 24, 37), GOLD)
-            self.text(960, 587, f"{floor_number}층 클리어", 34, GOLD, centered=True)
-            self.text(960, 530, f"{floor_number + 1}층으로 진입할 준비가 되었습니다.", 17, TEXT, centered=True)
-            self.text(960, 492, f"보유 코인 {coins}", 15, GOLD, centered=True)
+            self._draw_map_dialog_frame(670, 345, 1250, 635)
+            self.image_stretched(self.map_nameplate, 742, 551, 436, 69)
+            self.text(960, 585, f"{floor_number}층 클리어", 31, SEPIA, centered=True, font_role="heading")
+            self.text(960, 523, f"{floor_number + 1}층으로 진입할 준비가 되었습니다.", 17, TEXT, centered=True)
+            self._draw_coin_label(960, 481, f"보유 코인 {coins}", 15, GOLD)
+            self.line(732, 463, 1188, 463, BRASS)
             left, bottom, right, top = self.next_floor_complete_rect
-            self.panel(left, bottom, right - left, top - bottom, (52, 48, 42), GOLD)
+            self.image_stretched(self.map_nameplate, left, bottom, right - left, top - bottom)
+            hovered = self._inside(*self.mouse_position, self.next_floor_complete_rect)
             self.text((left + right) / 2, (bottom + top) / 2,
-                      f"{floor_number + 1}층으로 진입", 20, GOLD, centered=True)
+                      f"{floor_number + 1}층으로 진입", 22 if hovered else 20,
+                      SEPIA, centered=True, font_role="heading")
             if present:
                 present_canvas()
             return
