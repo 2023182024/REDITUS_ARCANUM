@@ -2636,9 +2636,9 @@ class BattleScreen:
         return living[0]
 
     def handle_key(self, battle: Battle, key: int) -> None:
-        """Handle all battle decisions with Space and the arrow keys."""
+        """Handle battle decisions with Space, arrows, and Q for card cancel."""
         self._sync_focus(battle)
-        if key == p2d.SDLK_ESCAPE and battle.phase == "player" and battle.active and battle.selected_card:
+        if key == p2d.SDLK_q and battle.phase == "player" and battle.active and battle.selected_card:
             battle.cancel_card_selection(battle.active)
             return
         if battle.phase == "player" and battle.active and not battle.selected_card and not self._card_animation_complete(battle):

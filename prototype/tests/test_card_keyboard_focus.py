@@ -13,6 +13,22 @@ from ui import BattleScreen
 
 
 class CardKeyboardFocusTest(unittest.TestCase):
+    def test_q_returns_to_card_selection_after_choosing_a_card(self):
+        battle = Battle(["A"])
+        battle.phase = "player"
+        battle.active = battle.party[0]
+        card = battle.active.hand[0]
+        battle.select_card(battle.active, card)
+        self.assertIs(battle.selected_card, card)
+        screen = BattleScreen.__new__(BattleScreen)
+        screen._sync_focus = lambda _: None
+
+        screen.handle_key(battle, p2d.SDLK_q)
+
+        self.assertIsNone(battle.selected_card)
+        self.assertEqual(battle.phase, "player")
+        self.assertIn(card, battle.active.hand)
+
     def test_navigation_animates_cards_and_only_sounds_on_new_card(self):
         battle = Battle(["A"])
         battle.phase = "player"
