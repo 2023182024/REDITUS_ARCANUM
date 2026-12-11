@@ -1288,6 +1288,7 @@ class BattleScreen:
     def _draw_unit_body(
         self, unit: Combatant, sprite: p2d.Image, x: int, y: int, width: int, height: int,
         now: float, *, hidden: bool = False, trembles_on_defeat: bool = False,
+        idle_stretch: int = 0,
     ) -> bool:
         if not unit.alive:
             pose = self.unit_poses.get(unit.unit_id)
@@ -1296,13 +1297,17 @@ class BattleScreen:
 
         scale = min(SCALE_X, SCALE_Y)
         pose = UnitSpritePose(round(x * SCALE_X), round(y * SCALE_Y), round(width * scale), round(height * scale))
+        # Change height by an even number of screen pixels so the lower edge stays fixed.
+        stretch_pixels = 2 * round(idle_stretch * scale / 2)
+        pose.y += stretch_pixels // 2
+        pose.height += stretch_pixels
         self.unit_poses[unit.unit_id] = pose
         if not hidden:
             sprite.draw(pose.x, pose.y, pose.width, pose.height)
         return True
 
     @staticmethod
-    def _idle_bob_offset(battle: Battle, unit: Combatant, now: float) -> int:
+    def _idle_stretch(battle: Battle, unit: Combatant, now: float) -> int:
         if battle.final_boss or not unit.alive:
             return 0
         effect = battle.attack_effect
@@ -1323,10 +1328,10 @@ class BattleScreen:
         if hero.alive:
             self.circle(display_x, display_y, radius, border, filled=False)
         if not self._draw_unit_body(
-            hero, self.portraits[hero.unit_id], display_x,
-            display_y + self._idle_bob_offset(battle, hero, now),
+            hero, self.portraits[hero.unit_id], display_x, display_y,
             round(110 * visual_scale), round(165 * visual_scale), now,
             hidden=self._is_attack_sprite_playing(battle, hero, now),
+            idle_stretch=self._idle_stretch(battle, hero, now),
         ):
             self.circle(display_x, display_y, 40, (70, 75, 86), filled=True)
             self.text(display_x, display_y, "DOWN", 14, MUTED, centered=True)
@@ -1494,11 +1499,11 @@ class BattleScreen:
             self._draw_qliphoth_wings(boss, enemy, now)
         else:
             if not self._draw_unit_body(
-                enemy, sprite.image, x,
-                foot_y + sprite.height // 2 + self._idle_bob_offset(battle, enemy, now),
+                enemy, sprite.image, x, foot_y + sprite.height // 2,
                 sprite.width, sprite.height, now,
                 hidden=layered_qliphoth,
                 trembles_on_defeat=sprite.trembles_on_defeat,
+                idle_stretch=self._idle_stretch(battle, enemy, now),
             ):
                 self.circle(marker_x, marker_y, 40, (72, 68, 81), filled=True)
                 self.text(marker_x, marker_y, "DOWN", 14, MUTED, centered=True)
