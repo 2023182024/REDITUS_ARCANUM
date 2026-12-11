@@ -4,7 +4,12 @@
 
 ## 실행
 
-설치방법: dist 디렉터리에서 현재 환경에 따라 windows 용 exe 또는 android 용 apk 가 들어있는 디렉토리 전체 혹은 압축 파일을 내려받습니다.
+`dist` 디렉터리에서 운영체제에 맞는 배포 파일을 **개별 다운로드**하세요.
+
+- Windows: [Windows 배포 ZIP](dist/REDITUS_ARCANUM_windows_x64.zip)을 풀고 `REDITUS_ARCANUM.exe`를 실행합니다.
+- Android: [Android 배포 ZIP](dist/REDITUS_ARCANUM_Android_Release.zip)을 풀어 APK를 설치합니다. [APK만 다운로드](dist/reditusarcanum-0.1.4-arm64-v8a-release.apk)해도 됩니다.
+
+큰 배포 파일은 Git LFS로 저장됩니다. 저장소 전체를 Git으로 복제할 때는 Git LFS가 필요합니다. `iOS_build_inputs.zip`은 iPad 설치 파일이 아닙니다.
 
 64비트 Windows 배포본에서는 `REDITUS_ARCANUM.exe`를 실행합니다. 실행 파일과 함께 제공되는 `_internal` 폴더를 같은 위치에 두어야 하며, 대상 PC에 Python이나 Pico2D를 설치할 필요가 없습니다. 빌드 방법은 [windows/README.md](windows/README.md)를 참고하세요.
 
