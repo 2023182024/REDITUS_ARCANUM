@@ -15,7 +15,7 @@ from noticeboard import Noticeboard
 from mobile import mobile_instruction
 from relics import MAX_RELICS, RELIC_BY_ID
 from traits import TRAITS_BY_CHARACTER, Trait
-from units import PlayerCharacter, character_info
+from units import Enemy, PlayerCharacter, character_info
 from ui import (
     ALLY_FACE_CROPS, BattleScreen, BLUE, CARD_W, CORAL, DESIGN_HEIGHT, DESIGN_WIDTH, GOLD, HEIGHT,
     INK, LINE, MINT, MUTED, ORDER_BOX, PANEL, PANEL_LIGHT, SCALE_X, SCALE_Y, TEXT, WIDTH,
@@ -102,6 +102,8 @@ class CampaignScreen(BattleScreen):
         self.confirm_rect = (566, 35, 874, 105)
         self.map_character_rects: dict[str, tuple[int, int, int, int]] = {}
         self.map_node_rects: dict[str, tuple[int, int, int, int]] = {}
+        self.map_preview_enter_rect = (600, 177, 840, 241)
+        self.map_preview_close_rect = (1054, 739, 1118, 787)
         self.map_viewport = (MAP_LAYOUT_LEFT + RELIC_COLUMN_WIDTH, 80, MAP_LAYOUT_RIGHT, 844)
         self._displayed_floor: FloorOne | FloorTwo | None = None
         self._unroll_started_at: float | None = None
@@ -298,6 +300,9 @@ class CampaignScreen(BattleScreen):
         party: list[PlayerCharacter] | None = None,
         relic_ids: list[str] | None = None,
         scroll_y: int = 0,
+        preview_node: MapNode | None = None,
+        preview_enemies: list[Enemy] | None = None,
+        preview_offers: list[ShopOffer] | None = None,
         *,
         unroll_inset: int | None = None,
         map_offset_x: int = 0,
@@ -369,6 +374,8 @@ class CampaignScreen(BattleScreen):
             )
         elif interactive:
             self._draw_keyword_tooltip()
+        if interactive and preview_node is not None:
+            self.draw_map_node_preview(preview_node, preview_enemies, preview_offers)
         if present:
             present_canvas()
 
@@ -560,6 +567,72 @@ class CampaignScreen(BattleScreen):
         left, _, right, _ = self.map_viewport
         fraction = (node.x - MAP_LAYOUT_LEFT) / (MAP_LAYOUT_RIGHT - MAP_LAYOUT_LEFT)
         return round(left + fraction * (right - left))
+
+    def draw_map_node_preview(
+        self, node: MapNode, enemies: list[Enemy] | None,
+        offers: list[ShopOffer] | None = None,
+    ) -> None:
+        """Show the selected stage without committing its reward or battle state."""
+        self.panel(300, 145, 840, 655, (22, 29, 43), GOLD)
+        kind = "각성" if node.starred else ("최종 보스" if node.node_id == "boss3" else MAP_SEALS[node.kind][1])
+        self.text(337, 750, f"{kind} · {node.title}", 27, GOLD, font_role="heading")
+        close = self.map_preview_close_rect
+        self.panel(close[0], close[1], close[2] - close[0], close[3] - close[1], (47, 39, 42), GOLD)
+        self.text((close[0] + close[2]) / 2, (close[1] + close[3]) / 2, "X", 24, GOLD, centered=True)
+        self.line(332, 713, 1108, 713, LINE)
+
+        if enemies:
+            self.text(337, 683, f"등장 적 · {len(enemies)}명", 18, TEXT)
+            columns = min(3, len(enemies)) if len(enemies) != 4 else 2
+            rows = (len(enemies) + columns - 1) // columns
+            cell_width = 740 // columns
+            cell_height = 360 // rows
+            for index, enemy in enumerate(enemies):
+                row, column = divmod(index, columns)
+                x = 350 + column * cell_width
+                y = 276 + (rows - row - 1) * cell_height
+                self.panel(x, y, cell_width - 12, cell_height - 10, (29, 38, 53), LINE)
+                sprite = self.enemy_sprites.get(enemy.sprite_id)
+                if sprite:
+                    max_width, max_height = cell_width - 38, cell_height - 68
+                    image = sprite.image
+                    scale = min(max_width / image.w, max_height / image.h)
+                    self.image(image, x + (cell_width - 12) / 2,
+                               y + 48 + max_height / 2, round(image.w * scale), round(image.h * scale))
+                name = enemy.name if len(enemy.name) <= 18 else enemy.name[:17] + "…"
+                self.text(x + (cell_width - 12) / 2, y + 31, name, 15, enemy.accent, centered=True)
+                self.text(x + (cell_width - 12) / 2, y + 12, f"HP {enemy.max_hp}", 12, MUTED, centered=True)
+        elif node.kind == "shop" and offers:
+            self.text(337, 683, "판매 예정 상품", 18, TEXT)
+            for index, offer in enumerate(offers):
+                y = 548 - index * 112
+                self.panel(350, y, 740, 88, (29, 38, 53), LINE)
+                self.text(374, y + 52, offer.title, 18, GOLD if offer.available else MUTED)
+                self.text(374, y + 22, offer.description[:45], 14, TEXT if offer.available else MUTED)
+                self.text(1004, y + 43, f"{offer.price} 코인" if offer.available else "품절", 17,
+                          GOLD if offer.available else MUTED, centered=True)
+        else:
+            descriptions = {
+                "shop": ("떠돌이 상점", "상품 3개를 확인하고 코인으로 구매할 수 있습니다."),
+                "reward": ("보상 선택", "진입 시 보상 종류가 결정됩니다."),
+                "heal": ("파티 완전 회복", "모든 파티원의 체력을 최대치까지 회복합니다."),
+            }
+            title, detail = descriptions.get(node.kind, (node.title, "스테이지에 진입합니다."))
+            if node.starred:
+                title, detail = "각성", "궁극 카드 또는 정예 스킬을 보상으로 선택합니다."
+            self.text(720, 510, title, 31, GOLD, centered=True, font_role="heading")
+            self.text(720, 447, detail, 18, TEXT, centered=True)
+
+        enter = self.map_preview_enter_rect
+        self.panel(enter[0], enter[1], enter[2] - enter[0], enter[3] - enter[1], (57, 50, 40), GOLD)
+        self.text((enter[0] + enter[2]) / 2, (enter[1] + enter[3]) / 2, "진입", 22, GOLD, centered=True)
+        self.text(720, 161, "Space: 진입  ·  Esc: 닫기", 12, MUTED, centered=True)
+
+    def map_preview_enter_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.map_preview_enter_rect)
+
+    def map_preview_close_clicked(self, x: int, y: int) -> bool:
+        return self._inside(x, y, self.map_preview_close_rect)
 
     def _draw_map_node(self, node: MapNode, scroll_y: int, map_offset_x: int = 0) -> None:
         x, y = self._map_node_x(node) + map_offset_x, node.y - scroll_y
