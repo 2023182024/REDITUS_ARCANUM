@@ -176,17 +176,26 @@ class CampaignScreen(BattleScreen):
         self.panel(340, 330, 760, 300, (18, 24, 37), GOLD)
         leaving_game = destination == "quit"
         deleting_records = destination == "delete_records"
-        title = ("기록을 모두 삭제하시겠습니까?" if deleting_records else
+        leaving_shop = destination == "shop"
+        title = ("상점을 나가시겠습니까?" if leaving_shop else
+                 "기록을 모두 삭제하시겠습니까?" if deleting_records else
                  "게임을 종료하시겠습니까?" if leaving_game else
                  "시작 화면으로 돌아가시겠습니까?")
         self.text(720, 559, title, 26, GOLD, centered=True)
-        if deleting_records:
+        if leaving_shop:
+            self.text(720, 503, "나가면 이 상점으로 돌아올 수 없습니다.", 17, TEXT, centered=True)
+        elif deleting_records:
             self.text(720, 503, "삭제한 클리어 기록은 복구할 수 없습니다.", 17, TEXT, centered=True)
-        elif not leaving_game:
+        elif not leaving_game and not leaving_shop:
             self.text(720, 503, "현재 진행 상황은 저장되지 않습니다.", 17, TEXT, centered=True)
+        cancel_label = "상점에 머물기" if leaving_shop else "취소" if deleting_records else "계속하기"
+        confirm_label = (
+            "나가기" if leaving_shop else "삭제" if deleting_records else
+            "종료" if leaving_game else "처음으로"
+        )
         for index, (rect, label) in enumerate((
-            (self.exit_cancel_rect, "취소" if deleting_records else "계속하기"),
-            (self.exit_confirm_rect, "삭제" if deleting_records else "종료" if leaving_game else "처음으로"),
+            (self.exit_cancel_rect, cancel_label),
+            (self.exit_confirm_rect, confirm_label),
         )):
             left, bottom, right, top = rect
             selected = index == cursor
@@ -983,6 +992,7 @@ class CampaignScreen(BattleScreen):
         reroll_cost: int,
         notice: str = "",
         floor_number: int = 1,
+        *, present: bool = True,
     ) -> None:
         p2d.clear_canvas()
         self.shop_counter.draw(WIDTH // 2, HEIGHT // 2, WIDTH, HEIGHT)
@@ -1024,7 +1034,8 @@ class CampaignScreen(BattleScreen):
             for index, line in enumerate(textwrap.wrap(notice, width=38)):
                 self.text(1147, 62 - index * 20, line, 15, GOLD, centered=True)
         self._draw_keyword_tooltip()
-        present_canvas()
+        if present:
+            present_canvas()
 
     def _draw_coin_label(self, x, y, label, size, color) -> None:
         # Center the icon and text together using the rendered pixel widths.

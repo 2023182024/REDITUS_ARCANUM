@@ -603,6 +603,8 @@ def main() -> None:
                         record_page = 0
                     except OSError as exc:
                         print(f"클리어 기록을 삭제할 수 없습니다: {exc}")
+                elif destination == "shop":
+                    leave_shop()
                 else:
                     reset_campaign()
                     tutorial = None
@@ -700,7 +702,7 @@ def main() -> None:
                             else:
                                 request_exit("title")
                         elif mode == "shop":
-                            leave_shop()
+                            request_exit("shop")
                         elif mode == "shop_card_target":
                             shop_card_offer_index = None
                             pending_shop_card = None
@@ -1112,7 +1114,7 @@ def main() -> None:
                                 trait_choice_cursor = choice
                     elif mode == "shop":
                         if screen.shop_leave_clicked(x, y):
-                            leave_shop()
+                            request_exit("shop")
                         elif screen.shop_reroll_clicked(x, y):
                             coins = shop.reroll(coins, campaign_roster, relic_ids)
                         else:
@@ -1319,6 +1321,7 @@ def main() -> None:
                     shop.next_reroll_cost,
                     shop.notice,
                     floor_number=floor_map.floor_number,
+                    present=exit_confirmation is None,
                 )
             elif mode == "shop_card_target" and pending_shop_card:
                 screen.draw_reward_character_choice(
