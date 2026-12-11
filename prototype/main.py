@@ -99,7 +99,6 @@ def main() -> None:
         map_pan: MapPan | None = None
         map_preview_node_id: str | None = None
         map_preview_battle: Battle | None = None
-        map_preview_shop: ShopSession | None = None
         map_preview_started_at = 0.0
         battle: Battle | None = None
         tutorial: TutorialGuide | None = None
@@ -181,7 +180,7 @@ def main() -> None:
             nonlocal map_scroll_y, map_notice, map_notice_until, coins, reward_coins_paid
             nonlocal level_up_from_reward, pending_trait_character_id, pending_trait_notice
             nonlocal counted_battle, completed_turns, final_clear_turns
-            nonlocal map_preview_node_id, map_preview_battle, map_preview_shop, map_preview_started_at
+            nonlocal map_preview_node_id, map_preview_battle, map_preview_started_at
             screen.close_deck_preview()
             departure_started_at = None
             selected_character_id = None
@@ -190,7 +189,6 @@ def main() -> None:
             active_node_id = None
             map_preview_node_id = None
             map_preview_battle = None
-            map_preview_shop = None
             map_preview_started_at = 0.0
             map_scroll_y = 0
             map_notice = ""
@@ -431,53 +429,41 @@ def main() -> None:
             mode = "reward"
 
         def open_map_preview(node_id: str) -> None:
-            nonlocal map_preview_node_id, map_preview_battle, map_preview_shop, map_preview_started_at
+            nonlocal map_preview_node_id, map_preview_battle, map_preview_started_at
             node = floor_map.nodes[node_id]
             map_preview_node_id = node_id
             map_preview_started_at = time.monotonic()
-            map_preview_battle = None
-            map_preview_shop = None
-            if node.kind in ("battle", "elite", "boss"):
-                encounter = node.encounter_id or "corridor"
-                if campaign_roster:
-                    map_preview_battle = Battle(
-                        encounter_id=encounter, decks=campaign_decks,
-                        relic_ids=relic_ids, roster=deepcopy(campaign_roster),
-                    )
-                else:
-                    map_preview_battle = Battle(
-                        [selected_character_id], encounter, decks=campaign_decks,
-                        relic_ids=relic_ids,
-                    )
-            elif node.kind == "shop":
-                preview_party = campaign_roster or create_party([selected_character_id], campaign_decks)
-                map_preview_shop = ShopSession()
-                map_preview_shop.enter(preview_party, relic_ids)
+            encounter = node.encounter_id or "corridor"
+            if campaign_roster:
+                map_preview_battle = Battle(
+                    encounter_id=encounter, decks=campaign_decks,
+                    relic_ids=relic_ids, roster=deepcopy(campaign_roster),
+                )
+            else:
+                map_preview_battle = Battle(
+                    [selected_character_id], encounter, decks=campaign_decks,
+                    relic_ids=relic_ids,
+                )
 
         def close_map_preview() -> None:
-            nonlocal map_preview_node_id, map_preview_battle, map_preview_shop, map_preview_started_at
+            nonlocal map_preview_node_id, map_preview_battle, map_preview_started_at
             map_preview_node_id = None
             map_preview_battle = None
-            map_preview_shop = None
             map_preview_started_at = 0.0
 
         def enter_map_node(node_id: str) -> None:
-            nonlocal active_node_id, battle, campaign_roster, mode, pending_relic_offer, shop
+            nonlocal active_node_id, battle, campaign_roster, mode, pending_relic_offer
             nonlocal return_to_map_at, reward_coins_paid
             nonlocal map_notice, map_notice_until
             prepared_battle = map_preview_battle if map_preview_node_id == node_id else None
-            prepared_shop = map_preview_shop if map_preview_node_id == node_id else None
-            preview_elapsed = time.monotonic() - map_preview_started_at
+            preview_elapsed = time.monotonic() - map_preview_started_at if prepared_battle else 0.0
             close_map_preview()
             node = floor_map.nodes[node_id]
             if node.kind in ("shop", "reward") and not campaign_roster:
                 campaign_roster = create_party([selected_character_id], campaign_decks)
             if node.kind == "shop":
                 active_node_id = node_id
-                if prepared_shop is not None:
-                    shop = prepared_shop
-                else:
-                    shop.enter(campaign_roster, relic_ids)
+                shop.enter(campaign_roster, relic_ids)
                 pending_relic_offer = None
                 mode = "shop"
             elif node.kind == "reward":
@@ -506,6 +492,12 @@ def main() -> None:
                 screen.defeat_choice_cursor = 0
                 reward_coins_paid = False
                 mode = "battle"
+
+        def select_map_node(node_id: str) -> None:
+            if floor_map.nodes[node_id].kind in ("battle", "elite", "boss"):
+                open_map_preview(node_id)
+            else:
+                enter_map_node(node_id)
 
         def finish_level_up(roll: int) -> None:
             nonlocal mode, level_up_character_id, level_up_stat, level_up_spinning
@@ -862,7 +854,7 @@ def main() -> None:
                             and map_pan.pressed_node
                             and screen.map_node_at(x, y, floor_map) == map_pan.pressed_node
                         ):
-                            open_map_preview(map_pan.pressed_node)
+                            select_map_node(map_pan.pressed_node)
                     map_pan = None
                 elif event.type == p2d.SDL_MOUSEBUTTONDOWN and event.button == p2d.SDL_BUTTON_LEFT:
                     map_pan = None
@@ -953,7 +945,7 @@ def main() -> None:
                                 if screen.can_pan_map_at(x, y, floor_map):
                                     map_pan = MapPan(x, y, node_id)
                                 elif node_id:
-                                    open_map_preview(node_id)
+                                    select_map_node(node_id)
                     elif mode == "complete" and screen.floor_complete_clicked(
                         x, y, floor_map.floor_number if floor_map else 3
                     ):
@@ -1316,7 +1308,6 @@ def main() -> None:
                     scroll_y=map_scroll_y,
                     preview_node=floor_map.nodes[map_preview_node_id] if map_preview_node_id else None,
                     preview_enemies=map_preview_battle.enemies if map_preview_battle else None,
-                    preview_offers=map_preview_shop.offers if map_preview_shop else None,
                     present=exit_confirmation is None,
                 )
             elif mode == "shop":
