@@ -594,14 +594,16 @@ class CampaignScreen(BattleScreen):
                 self.panel(x, y, cell_width - 12, cell_height - 10, (29, 38, 53), LINE)
                 sprite = self.enemy_sprites.get(enemy.sprite_id)
                 if sprite:
-                    max_width, max_height = cell_width - 38, cell_height - 68
+                    max_width, max_height = cell_width - 38, cell_height - 82
                     image = sprite.image
                     scale = min(max_width / image.w, max_height / image.h)
                     self.image(image, x + (cell_width - 12) / 2,
-                               y + 48 + max_height / 2, round(image.w * scale), round(image.h * scale))
+                               y + 68 + max_height / 2, round(image.w * scale), round(image.h * scale))
                 name = enemy.name if len(enemy.name) <= 18 else enemy.name[:17] + "…"
-                self.text(x + (cell_width - 12) / 2, y + 31, name, 15, enemy.accent, centered=True)
-                self.text(x + (cell_width - 12) / 2, y + 12, f"HP {enemy.max_hp}", 12, MUTED, centered=True)
+                center_x = x + (cell_width - 12) / 2
+                self.text(center_x, y + 47, name, 15, enemy.accent, centered=True)
+                self.text(center_x, y + 27, f"HP {enemy.max_hp}", 12, MUTED, centered=True)
+                self.text(center_x, y + 10, f"ATK {enemy.attack} · SPD {enemy.speed}", 12, MUTED, centered=True)
         elif node.kind == "shop" and offers:
             self.text(337, 683, "판매 예정 상품", 18, TEXT)
             for index, offer in enumerate(offers):
