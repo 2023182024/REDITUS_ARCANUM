@@ -107,7 +107,6 @@ def main() -> None:
         final_clear_turns = 0
         active_node_id: str | None = None
         return_to_map_at: float | None = None
-        defeat_return_at: float | None = None
         map_notice = ""
         map_notice_until = 0.0
         campaign_decks: dict[str, list[SkillCard]] = {}
@@ -152,7 +151,7 @@ def main() -> None:
 
         def resume_window_pause(duration: float) -> None:
             nonlocal departure_started_at, floor_transition_started_at
-            nonlocal return_to_map_at, defeat_return_at, map_notice_until
+            nonlocal return_to_map_at, map_notice_until
             nonlocal next_roll_at, exit_confirmation_started_at
             if battle:
                 battle.resume_after_pause(duration)
@@ -163,8 +162,6 @@ def main() -> None:
                 floor_transition_started_at += duration
             if return_to_map_at is not None:
                 return_to_map_at += duration
-            if defeat_return_at is not None:
-                defeat_return_at += duration
             if map_notice_until:
                 map_notice_until += duration
             if next_roll_at:
@@ -425,7 +422,7 @@ def main() -> None:
 
         def enter_map_node(node_id: str) -> None:
             nonlocal active_node_id, battle, campaign_roster, mode, pending_relic_offer
-            nonlocal return_to_map_at, defeat_return_at, reward_coins_paid
+            nonlocal return_to_map_at, reward_coins_paid
             nonlocal map_notice, map_notice_until
             node = floor_map.nodes[node_id]
             if node.kind in ("shop", "reward") and not campaign_roster:
@@ -454,7 +451,7 @@ def main() -> None:
                     campaign_roster = battle.party
                 active_node_id = node_id
                 return_to_map_at = None
-                defeat_return_at = None
+                screen.defeat_choice_cursor = 0
                 reward_coins_paid = False
                 mode = "battle"
 
@@ -547,7 +544,7 @@ def main() -> None:
 
         def resolve_exit(confirmed: bool) -> None:
             nonlocal exit_confirmation, mode, tutorial, running
-            nonlocal return_to_map_at, defeat_return_at
+            nonlocal return_to_map_at
             nonlocal clear_history, record_page
             destination = exit_confirmation
             if destination is None:
@@ -572,9 +569,19 @@ def main() -> None:
                     battle.resume_after_pause(paused_for)
                 if return_to_map_at is not None:
                     return_to_map_at += paused_for
-                if defeat_return_at is not None:
-                    defeat_return_at += paused_for
             exit_confirmation = None
+
+        def resolve_battle_defeat(choice: int) -> None:
+            nonlocal battle, campaign_roster, mode
+            if battle is None or battle.phase != "defeat":
+                return
+            if choice == 0:
+                battle = battle.retry()
+                campaign_roster = battle.party
+                screen.defeat_choice_cursor = 0
+            else:
+                reset_campaign()
+                mode = "title"
 
         while running:
             frame_start = time.monotonic()
@@ -644,7 +651,10 @@ def main() -> None:
                             if reward_stage == "character":
                                 back_from_reward_selection()
                         elif mode == "battle" and battle:
-                            request_exit("title")
+                            if battle.phase == "defeat" and not tutorial:
+                                resolve_battle_defeat(1)
+                            else:
+                                request_exit("title")
                         elif mode == "shop":
                             leave_shop()
                         elif mode == "shop_card_target":
@@ -699,6 +709,11 @@ def main() -> None:
                                 tutorial.previous()
                             elif event.key in (p2d.SDLK_RIGHT, p2d.SDLK_SPACE):
                                 tutorial.next()
+                        elif battle.phase == "defeat" and not tutorial:
+                            if event.key in (p2d.SDLK_LEFT, p2d.SDLK_RIGHT):
+                                screen.defeat_choice_cursor = 0 if event.key == p2d.SDLK_LEFT else 1
+                            elif event.key == p2d.SDLK_SPACE:
+                                resolve_battle_defeat(screen.defeat_choice_cursor)
                         elif not (tutorial and tutorial.battle.order_highlight_pending):
                             screen.handle_key(battle, event.key)
                     elif mode == "level_up" and event.key == p2d.SDLK_SPACE:
@@ -734,7 +749,12 @@ def main() -> None:
                     elif mode == "map" and floor_map and map_pan:
                         map_scroll_y = map_pan.move(x, y, map_scroll_y, screen.max_map_scroll(floor_map))
                     elif mode == "battle" and battle and not (tutorial and (tutorial.open or tutorial.battle.order_highlight_pending)):
-                        screen.handle_mouse_move(battle, x, y)
+                        if battle.phase == "defeat":
+                            hovered = screen.defeat_choice_at(x, y)
+                            if hovered is not None:
+                                screen.defeat_choice_cursor = hovered
+                        else:
+                            screen.handle_mouse_move(battle, x, y)
                     elif mode == "tutorial_reward":
                         hover_index = screen.reward_choice_at(x, y)
                         if hover_index is not None and hover_index != tutorial_reward_cursor:
@@ -892,6 +912,10 @@ def main() -> None:
                                 tutorial.next()
                         elif tutorial and tutorial.battle.order_highlight_pending:
                             pass
+                        elif battle.phase == "defeat":
+                            choice = screen.defeat_choice_at(x, y)
+                            if choice is not None:
+                                resolve_battle_defeat(choice)
                         elif battle.phase == "boss_final_clear" and screen.final_clear_confirm_clicked(x, y):
                             if counted_battle is not battle:
                                 completed_turns += battle.round
@@ -1335,19 +1359,6 @@ def main() -> None:
                     mode = "title"
                 elif tutorial:
                     pass
-                elif battle.phase == "defeat":
-                    if defeat_return_at is None:
-                        defeat_return_at = now + 1.4
-                    elif now >= defeat_return_at:
-                        battle = None
-                        floor_map = None
-                        active_node_id = None
-                        selected_character_id = None
-                        campaign_roster.clear()
-                        campaign_decks.clear()
-                        relic_ids.clear()
-                        mode = "title"
-                        defeat_return_at = None
                 elif battle.phase == "victory":
                     if return_to_map_at is None:
                         if counted_battle is not battle:

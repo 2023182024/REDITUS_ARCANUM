@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import random
 import time
 from dataclasses import dataclass, replace
@@ -110,7 +111,11 @@ class Battle:
         }
         if roster is None:
             self.party = create_party(self.character_ids, self.deck_templates)
+            self.retry_roster = deepcopy(self.party)
         else:
+            # Battle setup shuffles and moves cards between zones. Keep the
+            # campaign state from immediately before that mutation.
+            self.retry_roster = deepcopy(roster)
             self.party = roster
             for hero in self.party:
                 hero.deck.extend(hero.hand)
@@ -1404,6 +1409,15 @@ class Battle:
             self.encounter_id,
             self.deck_templates,
             self.relic_ids,
-            self.party,
+            deepcopy(self.retry_roster),
+        )
+
+    def retry(self) -> Battle:
+        """Start the same encounter with a fresh copy of its starting party."""
+        return Battle(
+            encounter_id=self.encounter_id,
+            decks=self.deck_templates,
+            relic_ids=self.relic_ids,
+            roster=deepcopy(self.retry_roster),
         )
 

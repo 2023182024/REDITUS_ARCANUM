@@ -89,6 +89,8 @@ FINAL_DEATH_BURST_ANCHORS = (
 )
 BOSS_VICTORY_CONFIRM = (636, 480, 804, 528)
 FINAL_CLEAR_CONFIRM = (625, 414, 815, 475)
+DEFEAT_RETRY_RECT = (425, 376, 690, 456)
+DEFEAT_TITLE_RECT = (750, 376, 1015, 456)
 BOSS_CINEMATIC_PHASES = {
     "boss_collapse", "boss_false_victory", "boss_revival", "boss_roar",
     "boss_final_death", "boss_final_clear",
@@ -296,6 +298,7 @@ class BattleScreen:
     ) -> None:
         self.asset_root = asset_root
         self.mobile_mode = False
+        self.defeat_choice_cursor = 0
         self.battle_background = p2d.load_image(
             str(asset_root / "images" / "backgrounds" / "floor1_battle_background.png")
         )
@@ -583,6 +586,8 @@ class BattleScreen:
             self._draw_selected_target_card(battle, now)
         self._draw_returning_card_motions(battle, now)
         self._draw_keyword_tooltip()
+        if battle.phase == "defeat":
+            self._draw_defeat_dialog()
         if show_round_intro and battle.phase == "round_intro":
             self._draw_round_intro(battle, now)
         if present:
@@ -1258,8 +1263,6 @@ class BattleScreen:
         elif battle.phase == "victory":
             message = "기계 백조를 쓰러뜨렸습니다." if battle.final_boss else f"{floor_number}층 맵으로 돌아갑니다."
             self._draw_end_card("전투 승리", message, True)
-        elif battle.phase == "defeat":
-            self._draw_end_card("전투 종료", "파티 전멸 · 메인 화면으로 돌아갑니다.", False)
         elif battle.phase == "player" and battle.selected_card:
             target = self._focused_enemy(battle)
             if target:
@@ -2219,6 +2222,30 @@ class BattleScreen:
         self.panel(472, 462, 496, 174, (26, 32, 47), border)
         self.text(720, 585, title, 30, border, centered=True)
         self.text(720, 548, message, 16, TEXT, centered=True)
+
+    def _draw_defeat_dialog(self) -> None:
+        self.panel(340, 325, 760, 370, (26, 32, 47), CORAL)
+        self.text(720, 626, "전투 패배", 38, CORAL, centered=True)
+        self.text(720, 559, "파티가 전멸했습니다.", 20, TEXT, centered=True)
+        self.text(720, 516, "재도전하면 전투 시작 전 파티 상태로 돌아갑니다.", 17, TEXT, centered=True)
+        for index, (rect, label) in enumerate((
+            (DEFEAT_RETRY_RECT, "재도전"),
+            (DEFEAT_TITLE_RECT, "처음으로"),
+        )):
+            left, bottom, right, top = rect
+            selected = self.defeat_choice_cursor == index
+            self.panel(left, bottom, right - left, top - bottom,
+                       (60, 48, 44) if selected else PANEL_LIGHT,
+                       GOLD if selected else LINE)
+            self.text((left + right) / 2, (bottom + top) / 2, label,
+                      23, GOLD if selected else TEXT, centered=True)
+
+    def defeat_choice_at(self, x: int, y: int) -> int | None:
+        if self._inside(x, y, DEFEAT_RETRY_RECT):
+            return 0
+        if self._inside(x, y, DEFEAT_TITLE_RECT):
+            return 1
+        return None
 
     def _draw_target_arrow(self, tip_x: int, y: int) -> None:
         """Show the outlined arrow image that marks the selected enemy."""
