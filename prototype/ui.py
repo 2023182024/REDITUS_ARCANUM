@@ -1301,6 +1301,16 @@ class BattleScreen:
             sprite.draw(pose.x, pose.y, pose.width, pose.height)
         return True
 
+    @staticmethod
+    def _idle_bob_offset(battle: Battle, unit: Combatant, now: float) -> int:
+        if battle.final_boss or not unit.alive:
+            return 0
+        effect = battle.attack_effect
+        if effect and effect.source_id == unit.unit_id and 0 <= now - effect.started_at < ATTACK_SPRITE_DURATION:
+            return 0
+        phase = sum((index + 1) * ord(char) for index, char in enumerate(unit.unit_id)) * 0.19
+        return round(3 * math.sin(now * math.tau / 2.7 + phase))
+
     def _draw_hero(
         self, hero: PlayerCharacter, x: int, y: int, battle: Battle, now: float
     ) -> None:
@@ -1313,7 +1323,8 @@ class BattleScreen:
         if hero.alive:
             self.circle(display_x, display_y, radius, border, filled=False)
         if not self._draw_unit_body(
-            hero, self.portraits[hero.unit_id], display_x, display_y,
+            hero, self.portraits[hero.unit_id], display_x,
+            display_y + self._idle_bob_offset(battle, hero, now),
             round(110 * visual_scale), round(165 * visual_scale), now,
             hidden=self._is_attack_sprite_playing(battle, hero, now),
         ):
@@ -1483,7 +1494,9 @@ class BattleScreen:
             self._draw_qliphoth_wings(boss, enemy, now)
         else:
             if not self._draw_unit_body(
-                enemy, sprite.image, x, foot_y + sprite.height // 2, sprite.width, sprite.height, now,
+                enemy, sprite.image, x,
+                foot_y + sprite.height // 2 + self._idle_bob_offset(battle, enemy, now),
+                sprite.width, sprite.height, now,
                 hidden=layered_qliphoth,
                 trembles_on_defeat=sprite.trembles_on_defeat,
             ):
