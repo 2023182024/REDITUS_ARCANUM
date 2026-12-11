@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+dist/REDITUS_ARCANUM_windows_x64.zip filter=lfs diff=lfs merge=lfs -text
+dist/reditusarcanum-0.1.4-arm64-v8a-release.apk filter=lfs diff=lfs merge=lfs -text
+dist/REDITUS_ARCANUM_Android_Release/reditusarcanum-0.1.4-arm64-v8a-release.apk filter=lfs diff=lfs merge=lfs -text
+dist/REDITUS_ARCANUM_Android_Release.zip filter=lfs diff=lfs merge=lfs -text
+dist/REDITUS_ARCANUM_iOS_build_inputs.zip filter=lfs diff=lfs merge=lfs -text
