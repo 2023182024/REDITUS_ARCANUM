@@ -93,6 +93,10 @@ class CampaignScreen(BattleScreen):
         self.map_seals = p2d.load_image(str(map_art / "seals.png"))
         self.map_binding = p2d.load_image(str(map_art / "binding.png"))
         self.map_nameplate = p2d.load_image(str(map_art / "nameplate.png"))
+        popup_art = map_art / "popups"
+        self.combat_preview_panel = p2d.load_image(str(popup_art / "combat_preview_panel.png"))
+        self.next_floor_panel = p2d.load_image(str(popup_art / "next_floor_panel.png"))
+        self.dialog_button = p2d.load_image(str(popup_art / "dialog_button.png"))
         self.start_rect = (535, 144, 905, 229)
         self.tutorial_rect = (535, 42, 710, 112)
         self.records_rect = (730, 42, 905, 112)
@@ -576,33 +580,18 @@ class CampaignScreen(BattleScreen):
         fraction = (node.x - MAP_LAYOUT_LEFT) / (MAP_LAYOUT_RIGHT - MAP_LAYOUT_LEFT)
         return round(left + fraction * (right - left))
 
-    def _draw_map_dialog_frame(self, left: int, bottom: int, right: int, top: int) -> None:
-        """Resize the existing ornamental frame while preserving its corners."""
-        frame = self.timing_ui_sprites["panel"]
-        source_x = (0, 54, frame.w - 54, frame.w)
-        source_y = (0, 46, frame.h - 46, frame.h)
-        target_x = (left, left + 48, right - 48, right)
-        target_y = (bottom, bottom + 42, top - 42, top)
-        for column in range(3):
-            for row in range(3):
-                x0, x1 = target_x[column:column + 2]
-                y0, y1 = target_y[row:row + 2]
-                frame.clip_draw(
-                    source_x[column], source_y[row],
-                    source_x[column + 1] - source_x[column],
-                    source_y[row + 1] - source_y[row],
-                    round((x0 + x1) / 2 * SCALE_X),
-                    round((y0 + y1) / 2 * SCALE_Y),
-                    round((x1 - x0) * SCALE_X),
-                    round((y1 - y0) * SCALE_Y),
-                )
+    def _draw_map_dialog_button(self, bounds: tuple[int, int, int, int], label: str, size: int) -> None:
+        left, bottom, right, top = bounds
+        self.image_stretched(self.dialog_button, left, bottom - 18, right - left, top - bottom + 36)
+        hovered = self._inside(*self.mouse_position, bounds)
+        self.text((left + right) / 2, (bottom + top) / 2, label,
+                  size + 2 if hovered else size, SEPIA, centered=True, font_role="heading")
 
     def draw_map_node_preview(self, node: MapNode, enemies: list[Enemy]) -> None:
         """Show the selected combat stage without entering its prepared battle."""
-        self._draw_map_dialog_frame(300, 145, 1140, 800)
+        self.image_stretched(self.combat_preview_panel, 300, 145, 840, 655)
         kind = "최종 보스" if node.node_id == "boss3" else MAP_SEALS[node.kind][1]
-        self.image_stretched(self.map_nameplate, 343, 713, 690, 82)
-        self.text(688, 752, f"{kind} · {node.title}", 27, SEPIA, centered=True, font_role="heading")
+        self.text(720, 751, f"{kind} · {node.title}", 27, SEPIA, centered=True, font_role="heading")
         close = self.map_preview_close_rect
         close_x, close_y = (close[0] + close[2]) / 2, (close[1] + close[3]) / 2
         self.circle(close_x, close_y, 27, LEATHER, filled=True)
@@ -637,11 +626,8 @@ class CampaignScreen(BattleScreen):
             self.text(center_x, y + 29, f"ATK {enemy.attack} · SPD {enemy.speed}", 14, SEPIA, centered=True)
 
         enter = self.map_preview_enter_rect
-        hovered = self._inside(*self.mouse_position, enter)
-        self.image_stretched(self.map_nameplate, enter[0], enter[1], enter[2] - enter[0], enter[3] - enter[1])
-        self.text((enter[0] + enter[2]) / 2, (enter[1] + enter[3]) / 2,
-                  "진입", 23 if hovered else 21, SEPIA, centered=True, font_role="heading")
-        self.text(720, 161, "Space: 진입  ·  Esc: 닫기", 12, MUTED, centered=True)
+        self._draw_map_dialog_button(enter, "진입", 21)
+        self.text(720, 258, "Space: 진입  ·  Esc: 닫기", 14, TEXT, centered=True)
 
     def map_preview_enter_clicked(self, x: int, y: int) -> bool:
         return self._inside(x, y, self.map_preview_enter_rect)
@@ -1607,18 +1593,12 @@ class CampaignScreen(BattleScreen):
                 scroll_y=self.max_map_scroll(floor_map),
                 unroll_inset=0, interactive=False, present=False,
             )
-            self._draw_map_dialog_frame(670, 345, 1250, 635)
-            self.image_stretched(self.map_nameplate, 742, 551, 436, 69)
+            self.image_stretched(self.next_floor_panel, 670, 345, 580, 290)
             self.text(960, 585, f"{floor_number}층 클리어", 31, SEPIA, centered=True, font_role="heading")
             self.text(960, 523, f"{floor_number + 1}층으로 진입할 준비가 되었습니다.", 17, TEXT, centered=True)
             self._draw_coin_label(960, 481, f"보유 코인 {coins}", 15, GOLD)
             self.line(732, 463, 1188, 463, BRASS)
-            left, bottom, right, top = self.next_floor_complete_rect
-            self.image_stretched(self.map_nameplate, left, bottom, right - left, top - bottom)
-            hovered = self._inside(*self.mouse_position, self.next_floor_complete_rect)
-            self.text((left + right) / 2, (bottom + top) / 2,
-                      f"{floor_number + 1}층으로 진입", 22 if hovered else 20,
-                      SEPIA, centered=True, font_role="heading")
+            self._draw_map_dialog_button(self.next_floor_complete_rect, f"{floor_number + 1}층으로 진입", 20)
             if present:
                 present_canvas()
             return
