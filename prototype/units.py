@@ -257,6 +257,8 @@ def create_enemies(encounter_id: str = "corridor") -> list[Enemy]:
                 unit_id = f"twin_guard_{index + 1}"
                 name = f"{name} {'Ⅰ' if index == 0 else 'Ⅱ'}"
                 speed += 14 * index
+                if index == 0:
+                    attack += 6
             enemies.append(Enemy(
                 unit_id, name, "enemy", hp, hp, attack, speed, accent,
                 statuses=StatusCollection(stun_immune=elite), skills=enemy_skills(archetype),
