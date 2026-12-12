@@ -1288,7 +1288,7 @@ class BattleScreen:
     def _draw_unit_body(
         self, unit: Combatant, sprite: p2d.Image, x: int, y: int, width: int, height: int,
         now: float, *, hidden: bool = False, trembles_on_defeat: bool = False,
-        idle_stretch: int = 0,
+        idle_stretch: float = 0.0,
     ) -> bool:
         if not unit.alive:
             pose = self.unit_poses.get(unit.unit_id)
@@ -1297,9 +1297,9 @@ class BattleScreen:
 
         scale = min(SCALE_X, SCALE_Y)
         pose = UnitSpritePose(round(x * SCALE_X), round(y * SCALE_Y), round(width * scale), round(height * scale))
-        # Change height by an even number of screen pixels so the lower edge stays fixed.
-        stretch_pixels = 2 * round(idle_stretch * scale / 2)
-        pose.y += stretch_pixels // 2
+        # A half-pixel center shift keeps the lower edge fixed even for a one-pixel stretch.
+        stretch_pixels = round(idle_stretch * scale)
+        pose.y += stretch_pixels / 2
         pose.height += stretch_pixels
         self.unit_poses[unit.unit_id] = pose
         if not hidden:
@@ -1307,14 +1307,14 @@ class BattleScreen:
         return True
 
     @staticmethod
-    def _idle_stretch(battle: Battle, unit: Combatant, now: float) -> int:
+    def _idle_stretch(battle: Battle, unit: Combatant, now: float) -> float:
         if battle.final_boss or not unit.alive:
             return 0
         effect = battle.attack_effect
         if effect and effect.source_id == unit.unit_id and 0 <= now - effect.started_at < ATTACK_SPRITE_DURATION:
             return 0
         phase = sum((index + 1) * ord(char) for index, char in enumerate(unit.unit_id)) * 0.19
-        return round(3 * math.sin(now * math.tau / 2.7 + phase))
+        return 1.6 * math.sin(now * math.tau / 1.6 + phase)
 
     def _draw_hero(
         self, hero: PlayerCharacter, x: int, y: int, battle: Battle, now: float

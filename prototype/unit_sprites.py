@@ -49,7 +49,7 @@ def load_unit_sprites(path: Path) -> tuple[p2d.Image, p2d.Image]:
 @dataclass
 class UnitSpritePose:
     x: int
-    y: int
+    y: float
     width: int
     height: int
     defeated_at: float | None = None

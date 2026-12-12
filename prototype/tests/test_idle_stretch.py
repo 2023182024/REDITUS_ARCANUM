@@ -17,9 +17,10 @@ class IdleStretchTest(unittest.TestCase):
         battle = Battle(["A"], "corridor")
         for unit in (battle.party[0], battle.enemies[0]):
             with self.subTest(unit=unit.unit_id):
-                offsets = [BattleScreen._idle_stretch(battle, unit, time / 20) for time in range(55)]
-                self.assertGreaterEqual(max(offsets) - min(offsets), 4)
-                self.assertLessEqual(max(map(abs, offsets)), 3)
+                offsets = [BattleScreen._idle_stretch(battle, unit, time / 20) for time in range(33)]
+                self.assertGreaterEqual(max(offsets) - min(offsets), 3)
+                self.assertLessEqual(max(map(abs, offsets)), 1.6)
+                self.assertAlmostEqual(offsets[0], offsets[-1], places=6)
 
     def test_lower_edge_remains_fixed_while_upper_edge_moves(self):
         battle = Battle(["A"], "corridor")
@@ -27,7 +28,7 @@ class IdleStretchTest(unittest.TestCase):
         screen = BattleScreen.__new__(BattleScreen)
         screen.unit_poses = {}
         poses = []
-        for stretch in (-3, 0, 3):
+        for stretch in (-1.6, 0, 1.6):
             screen._draw_unit_body(hero, None, 200, 400, 110, 165, 1.0, hidden=True, idle_stretch=stretch)
             poses.append(screen.unit_poses[hero.unit_id])
         self.assertEqual(len({pose.y - pose.height / 2 for pose in poses}), 1)
